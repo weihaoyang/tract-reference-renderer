@@ -11,13 +11,11 @@ def main() -> None:
     svg = result.svg
     required_tokens = [
         "data-helper='tract-reference-renderer'",
-        "data-coordinate-frame='midsagittal-reference-v1'",
+        "data-coordinate-frame='centerline-section-airway-v1'",
         "tract-airway-lumen",
-        "tract-epiglottis",
         "tract-upper-boundary",
         "tract-lower-boundary",
-        "tract-tongue-boundary",
-        "data-role='helper-tongue-boundary'",
+        "data-role='centerline-section-airway'",
     ]
     missing = [token for token in required_tokens if token not in svg]
     forbidden = [
@@ -31,6 +29,10 @@ def main() -> None:
             "data-role='vtl-midsagittal-reference'",
             "data-role='secondary-articulator-guide'",
             "tract-tongue-body",
+            "tract-tongue-boundary",
+            "tract-epiglottis",
+            "data-role='helper-tongue-boundary'",
+            "data-coordinate-frame='midsagittal-reference-v1'",
         ]
         if token in svg
     ]

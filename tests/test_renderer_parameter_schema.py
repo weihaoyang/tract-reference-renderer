@@ -81,15 +81,16 @@ def test_owned_normalized_drag_solve_clamps_tongue_side_to_unit_range() -> None:
     assert result["parameter_vector"][16:19] == [0.0, 0.0, 0.0]
 
 
-def test_svg_emits_tongue_only_as_helper_geometry_boundary() -> None:
+def test_svg_omits_articulator_debug_layers_from_product_section() -> None:
     result = render_tract_svg(
         [0.5] * 16 + [0.0, 0.0, 0.0],
         parameter_schema="owned_product_normalized_19d",
     )
 
     assert "class='tract-tongue-body'" not in result.svg
-    assert "class='tract-tongue-boundary'" in result.svg
-    assert "data-role='helper-tongue-boundary'" in result.svg
+    assert "class='tract-tongue-boundary'" not in result.svg
+    assert "class='tract-epiglottis'" not in result.svg
+    assert "data-role='helper-tongue-boundary'" not in result.svg
     assert "data-role='secondary-articulator-guide'" not in result.svg
     assert "stroke-width='9'" not in result.svg
     assert "stroke='#F3A9BE'" not in result.svg
@@ -111,7 +112,7 @@ def test_neutral_svg_keeps_product_section_readable_inside_square_canvas() -> No
     assert airway_bbox[1] >= 58
     assert airway_bbox[3] <= 582
     assert 0.32 <= (airway_bbox[2] - airway_bbox[0]) / result.width_px <= 0.76
-    assert 0.20 <= (airway_bbox[3] - airway_bbox[1]) / result.height_px <= 0.74
+    assert 0.20 <= (airway_bbox[3] - airway_bbox[1]) / result.height_px <= 0.80
     assert upper_bbox[1] <= airway_bbox[1] + 20
     assert lower_bbox[3] >= airway_bbox[3] - 20
     assert upper_bbox[2] > upper_bbox[0]
@@ -220,7 +221,7 @@ def test_neutral_svg_primary_boundaries_use_centerline_section_not_complete_mids
     assert lower_points[-1][0] > lower_points[0][0]
 
 
-def test_neutral_svg_exports_tongue_as_helper_boundary_not_legacy_guide() -> None:
+def test_neutral_svg_exports_airway_section_without_articulator_debug_layers() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -229,13 +230,13 @@ def test_neutral_svg_exports_tongue_as_helper_boundary_not_legacy_guide() -> Non
     lower_element = next(
         part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
     )
-    tongue_element = next(
-        part for part in result.svg.split("/>") if "class='tract-tongue-boundary'" in part
-    )
 
     assert "data-role='centerline-section-lower'" in lower_element
+    assert "data-coordinate-frame='centerline-section-airway-v1'" in result.svg
     assert "class='tract-tongue-body'" not in result.svg
-    assert "data-role='helper-tongue-boundary'" in tongue_element
+    assert "class='tract-tongue-boundary'" not in result.svg
+    assert "class='tract-epiglottis'" not in result.svg
+    assert "data-role='helper-tongue-boundary'" not in result.svg
     assert "data-role='secondary-articulator-guide'" not in result.svg
 
 

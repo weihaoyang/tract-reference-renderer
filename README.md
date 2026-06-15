@@ -1,6 +1,6 @@
 # tract-reference-renderer
 
-Small standalone Python helper package and localhost WebSocket service for rendering midsagittal tract SVGs and helper-owned 3D tract meshes from 19D tract parameter vectors.
+Small standalone Python helper package and localhost WebSocket service for rendering helper-owned 2D tract section SVGs and 3D tract meshes from 19D tract parameter vectors.
 
 ## Scope
 
@@ -8,7 +8,7 @@ This repository contains GPL research/helper code, including copied or translite
 
 ## What It Does
 
-- exposes a Python API for rendering tract SVG from a 19-parameter vector
+- exposes a Python API for rendering a centerline-section tract SVG from a 19-parameter vector
 - exposes helper-owned Lab control drag solve requests for interactive 2D fitting workflows
 - exposes `geometry_3d` WebSocket responses with surface meshes and lip paths for product UIs that must not use an internal geometry fallback
 - runs a local WebSocket server on `127.0.0.1:8076` by default
