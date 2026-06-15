@@ -59,9 +59,6 @@ def _decode_owned_normalized_vector(vocal_tract: VocalTract, vector: Sequence[fl
     decoded: List[float] = []
     for index, value in enumerate(vector):
         param = vocal_tract.params[index]
-        if index in (int(ParamIndex.TS1), int(ParamIndex.TS2), int(ParamIndex.TS3)):
-            decoded.append(float(value))
-            continue
         lo = float(param.min_val)
         neutral = float(param.neutral_val)
         hi = float(param.max_val)
@@ -233,7 +230,7 @@ def _apply_params(
     vocal_tract: VocalTract,
     vector: Sequence[float],
     parameter_schema: str | None = None,
-) -> str:
+) -> tuple[str, List[float]]:
     resolved_vector, parameter_space = _resolve_parameter_space(vocal_tract, vector, parameter_schema)
     for index, value in enumerate(vector):
         param = vocal_tract.params[index]
@@ -241,7 +238,7 @@ def _apply_params(
         param.value = bounded
         param.limited_value = bounded
     vocal_tract.calculate_all()
-    return parameter_space
+    return parameter_space, resolved_vector
 
 
 def neutral_param_vector() -> List[float]:
@@ -259,12 +256,14 @@ def render_tract_svg(
 ) -> RenderResult:
     vector = _coerce_param_vector(tract_params)
     vocal_tract = VocalTract()
-    parameter_space = _apply_params(vocal_tract, vector, parameter_schema)
+    parameter_space, resolved_vector = _apply_params(vocal_tract, vector, parameter_schema)
     diagnostics = RenderDiagnostics(
         render_target=render_target,
         param_count=len(vector),
         neutral_param_count=sum(
-            1 for index, value in enumerate(vector) if value == float(vocal_tract.params[index].neutral_val)
+            1
+            for index, value in enumerate(resolved_vector)
+            if abs(float(value) - float(vocal_tract.params[index].neutral_val)) <= 1.0e-9
         ),
         parameter_space=parameter_space,
         upper_outline_points=len(vocal_tract.upper_outline.p),

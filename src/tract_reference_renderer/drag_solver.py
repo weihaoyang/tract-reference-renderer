@@ -62,8 +62,6 @@ def list_drag_controls() -> List[Dict[str, Any]]:
 
 def _clamp_for_space(name: str, value: float, *, owned_normalized: bool) -> float:
     if owned_normalized:
-        if name in {"TS1", "TS2", "TS3"}:
-            return max(-1.0, min(1.0, float(value)))
         return max(0.0, min(1.0, float(value)))
     lo, hi = _PHYSICAL_BOUNDS[name]
     return max(lo, min(hi, float(value)))

@@ -77,7 +77,7 @@ def build_tract_mesh3d_payload(
 ) -> Dict[str, Any]:
     vector = _coerce_param_vector(tract_params_vector)
     vocal_tract = VocalTract()
-    parameter_space = _apply_params(vocal_tract, vector, parameter_schema)
+    parameter_space, _resolved_vector = _apply_params(vocal_tract, vector, parameter_schema)
 
     surfaces: List[Dict[str, Any]] = []
     for surface_index, surface in enumerate(getattr(vocal_tract, "surfaces_list", [])):
