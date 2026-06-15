@@ -125,6 +125,41 @@ def _path_commands(points: Sequence[Any], scale: float, offset_x: float, offset_
     return " ".join(commands)
 
 
+def _point_distance(left: Any, right: Any) -> float:
+    dx = float(left.x) - float(right.x)
+    dy = float(left.y) - float(right.y)
+    return (dx * dx + dy * dy) ** 0.5
+
+
+def _without_display_spikes(points: Sequence[Any]) -> List[Any]:
+    cleaned = list(points)
+    changed = True
+    while changed and len(cleaned) >= 3:
+        changed = False
+        next_points: List[Any] = [cleaned[0]]
+        for index in range(1, len(cleaned) - 1):
+            previous = next_points[-1]
+            current = cleaned[index]
+            following = cleaned[index + 1]
+            incoming = _point_distance(previous, current)
+            outgoing = _point_distance(current, following)
+            chord = _point_distance(previous, following)
+            detour = incoming + outgoing
+            is_local_spike = (
+                incoming > 0.75
+                and outgoing > 0.75
+                and chord > 1.0e-6
+                and detour > max(1.5, chord * 4.0)
+            )
+            if is_local_spike:
+                changed = True
+                continue
+            next_points.append(current)
+        next_points.append(cleaned[-1])
+        cleaned = next_points
+    return cleaned
+
+
 def _closed_path(points: Sequence[Any], scale: float, offset_x: float, offset_y: float) -> str:
     path = _path_commands(points, scale, offset_x, offset_y)
     return f"{path} Z" if path else ""
@@ -164,7 +199,8 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
     airway_path = _airway_path(vocal_tract, scale, offset_x, offset_y)
     upper_path = _path_commands(vocal_tract.upper_outline.p, scale, offset_x, offset_y)
     lower_path = _path_commands(vocal_tract.lower_outline.p, scale, offset_x, offset_y)
-    tongue_line_path = _path_commands(vocal_tract.tongue_outline.p, scale, offset_x, offset_y)
+    tongue_outline = _without_display_spikes(vocal_tract.tongue_outline.p)
+    tongue_line_path = _path_commands(tongue_outline, scale, offset_x, offset_y)
     epiglottis_path = _closed_path(vocal_tract.epiglottis_outline.p, scale, offset_x, offset_y)
     rounded_join = "stroke-linejoin='round'"
     rounded_line = "stroke-linecap='round' stroke-linejoin='round'"
