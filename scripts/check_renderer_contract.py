@@ -16,6 +16,8 @@ def main() -> None:
         "tract-epiglottis",
         "tract-upper-boundary",
         "tract-lower-boundary",
+        "tract-tongue-boundary",
+        "data-role='helper-tongue-boundary'",
     ]
     missing = [token for token in required_tokens if token not in svg]
     forbidden = [
@@ -29,7 +31,6 @@ def main() -> None:
             "data-role='vtl-midsagittal-reference'",
             "data-role='secondary-articulator-guide'",
             "tract-tongue-body",
-            "tract-tongue-boundary",
         ]
         if token in svg
     ]

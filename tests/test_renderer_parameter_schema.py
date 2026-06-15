@@ -69,14 +69,15 @@ def test_owned_normalized_drag_solve_clamps_tongue_side_to_unit_range() -> None:
     assert result["parameter_vector"][16:19] == [0.0, 0.0, 0.0]
 
 
-def test_svg_does_not_emit_tongue_layer_as_default_display_mass() -> None:
+def test_svg_emits_tongue_only_as_helper_geometry_boundary() -> None:
     result = render_tract_svg(
         [0.5] * 16 + [0.0, 0.0, 0.0],
         parameter_schema="owned_product_normalized_19d",
     )
 
     assert "class='tract-tongue-body'" not in result.svg
-    assert "class='tract-tongue-boundary'" not in result.svg
+    assert "class='tract-tongue-boundary'" in result.svg
+    assert "data-role='helper-tongue-boundary'" in result.svg
     assert "data-role='secondary-articulator-guide'" not in result.svg
     assert "stroke-width='9'" not in result.svg
     assert "stroke='#F3A9BE'" not in result.svg
@@ -103,6 +104,8 @@ def test_neutral_svg_keeps_product_section_readable_inside_square_canvas() -> No
     assert lower_bbox[3] >= airway_bbox[3] - 20
     assert upper_bbox[2] > upper_bbox[0]
     assert lower_bbox[2] > lower_bbox[0]
+    assert (airway_bbox[2] - airway_bbox[0]) > 280
+    assert (airway_bbox[3] - airway_bbox[1]) > 260
 
 
 def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -> None:
@@ -121,13 +124,13 @@ def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -
         part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
     )
 
-    assert "opacity='0.920'" in airway_element
+    assert "opacity='0.780'" in airway_element
     assert "filter='url(#soft-shadow)'" in airway_element
     assert "data-role='centerline-section-airway'" in airway_element
-    assert "stroke-width='2.05'" in upper_element
-    assert "opacity='0.820'" in upper_element
-    assert "stroke-width='2.05'" in lower_element
-    assert "opacity='0.820'" in lower_element
+    assert "stroke-width='2.2'" in upper_element
+    assert "opacity='0.860'" in upper_element
+    assert "stroke-width='2.2'" in lower_element
+    assert "opacity='0.860'" in lower_element
     assert "tract-midsagittal-context" not in result.svg
     assert "data-role='midsagittal-outline-context'" not in result.svg
     assert "data-role='vtl-midsagittal-reference'" not in result.svg
@@ -170,7 +173,7 @@ def test_neutral_svg_uses_centerline_section_as_primary_2d_shape() -> None:
     assert airway_bbox[3] > airway_bbox[1]
 
 
-def test_neutral_svg_primary_boundaries_use_centerline_section_outline() -> None:
+def test_neutral_svg_primary_boundaries_use_full_helper_outline() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -185,13 +188,11 @@ def test_neutral_svg_primary_boundaries_use_centerline_section_outline() -> None
     upper_line_commands = re.findall(r"[ML] ", upper_element)
     lower_line_commands = re.findall(r"[ML] ", lower_element)
 
-    assert len(upper_line_commands) <= 48
-    assert len(lower_line_commands) <= 48
-    assert len(upper_line_commands) >= 8
-    assert len(lower_line_commands) >= 8
+    assert len(upper_line_commands) == 34
+    assert len(lower_line_commands) == 28
 
 
-def test_neutral_svg_does_not_export_tongue_as_default_display_layer() -> None:
+def test_neutral_svg_exports_tongue_as_helper_boundary_not_legacy_guide() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -200,10 +201,13 @@ def test_neutral_svg_does_not_export_tongue_as_default_display_layer() -> None:
     lower_element = next(
         part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
     )
+    tongue_element = next(
+        part for part in result.svg.split("/>") if "class='tract-tongue-boundary'" in part
+    )
 
     assert "data-role='centerline-section-lower'" in lower_element
     assert "class='tract-tongue-body'" not in result.svg
-    assert "class='tract-tongue-boundary'" not in result.svg
+    assert "data-role='helper-tongue-boundary'" in tongue_element
     assert "data-role='secondary-articulator-guide'" not in result.svg
 
 
@@ -220,7 +224,7 @@ def test_default_svg_keeps_primary_airway_contours_clear() -> None:
         part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
     )
 
-    assert "stroke-width='2.05'" in upper_element
-    assert "stroke-width='2.05'" in lower_element
+    assert "stroke-width='2.2'" in upper_element
+    assert "stroke-width='2.2'" in lower_element
     assert "tract-midsagittal-context" not in result.svg
-    assert "tract-tongue-boundary" not in result.svg
+    assert "data-role='secondary-articulator-guide'" not in result.svg
