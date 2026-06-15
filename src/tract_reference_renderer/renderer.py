@@ -202,6 +202,8 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
     epiglottis_path = _closed_path(vocal_tract.epiglottis_outline.p, scale, offset_x, offset_y)
     rounded_join = "stroke-linejoin='round'"
     rounded_line = "stroke-linecap='round' stroke-linejoin='round'"
+    tongue_guide_line = f"{rounded_line} stroke-dasharray='4 6'"
+    tongue_shadow_line = f"{rounded_line} stroke-dasharray='2 7'"
     airway_style = rounded_join
     return (
         f"<svg xmlns='http://www.w3.org/2000/svg' width='{width_px}' height='{height_px}' "
@@ -218,11 +220,11 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
         "</defs>"
         f"<rect x='0' y='0' width='{width_px}' height='{height_px}' rx='18' fill='#FBFDFF'/>"
         f"{_svg_path_element(d=airway_path, css_class='tract-airway-lumen', fill='url(#airway-fill)', stroke='#BAE6FD', stroke_width=1.4, opacity=0.26, extra=airway_style)}"
-        f"{_svg_path_element(d=tongue_line_path, css_class='tract-tongue-body', stroke='#2F9D61', stroke_width=1.8, opacity=0.68, extra=rounded_line)}"
+        f"{_svg_path_element(d=tongue_line_path, css_class='tract-tongue-body', stroke='#2F9D61', stroke_width=1.2, opacity=0.34, extra=tongue_guide_line)}"
         f"{_svg_path_element(d=epiglottis_path, css_class='tract-epiglottis', fill='none', stroke='#8B5CF6', stroke_width=1.4, opacity=0.58, extra=rounded_join)}"
         f"{_svg_path_element(d=upper_path, css_class='tract-upper-boundary', stroke='#174EA6', stroke_width=4.0, extra=rounded_line)}"
         f"{_svg_path_element(d=lower_path, css_class='tract-lower-boundary', stroke='#A7354C', stroke_width=3.4, extra=rounded_line)}"
-        f"{_svg_path_element(d=tongue_line_path, css_class='tract-tongue-boundary', stroke='#8E2F4A', stroke_width=2.4, extra=rounded_line)}"
+        f"{_svg_path_element(d=tongue_line_path, css_class='tract-tongue-boundary', stroke='#8E2F4A', stroke_width=0.9, opacity=0.24, extra=tongue_shadow_line)}"
         "</svg>"
     )
 

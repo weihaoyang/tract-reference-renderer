@@ -127,3 +127,22 @@ def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -
     assert "filter='url(#soft-shadow)'" not in airway_element
     assert "stroke-width='4'" in upper_element
     assert "stroke-width='3.4'" in lower_element
+
+
+def test_neutral_svg_keeps_tongue_as_secondary_guide_not_airway_boundary() -> None:
+    result = render_tract_svg(
+        [0.5] * 19,
+        parameter_schema="owned_product_normalized_19d",
+    )
+
+    lower_element = next(
+        part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
+    )
+    tongue_element = next(
+        part for part in result.svg.split("/>") if "class='tract-tongue-body'" in part
+    )
+
+    assert "M 196.00 553.64 L 171.59 455.78" in lower_element
+    assert "L 136.48 230.50" not in lower_element
+    assert "stroke-dasharray='4 6'" in tongue_element
+    assert "opacity='0.340'" in tongue_element
