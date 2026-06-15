@@ -81,7 +81,7 @@ def test_owned_normalized_drag_solve_clamps_tongue_side_to_unit_range() -> None:
     assert result["parameter_vector"][16:19] == [0.0, 0.0, 0.0]
 
 
-def test_svg_omits_articulator_debug_layers_from_product_section() -> None:
+def test_svg_omits_articulator_debug_layers_from_product_2d_contour() -> None:
     result = render_tract_svg(
         [0.5] * 16 + [0.0, 0.0, 0.0],
         parameter_schema="owned_product_normalized_19d",
@@ -96,7 +96,7 @@ def test_svg_omits_articulator_debug_layers_from_product_section() -> None:
     assert "stroke='#F3A9BE'" not in result.svg
 
 
-def test_neutral_svg_keeps_product_section_readable_inside_square_canvas() -> None:
+def test_neutral_svg_keeps_product_2d_contour_readable_inside_square_canvas() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -121,7 +121,7 @@ def test_neutral_svg_keeps_product_section_readable_inside_square_canvas() -> No
     assert (airway_bbox[3] - airway_bbox[1]) > 260
 
 
-def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -> None:
+def test_neutral_svg_prioritizes_complete_contours_over_filled_display_mass() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -137,19 +137,19 @@ def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -
         part for part in result.svg.split("/>") if "class='product-lower-boundary'" in part
     )
 
-    assert "opacity='0.580'" in airway_element
-    assert "filter='url(#soft-shadow)'" in airway_element
+    assert "opacity='0.340'" in airway_element
+    assert "filter='url(#soft-shadow)'" not in airway_element
     assert "data-role='product-2d-airway'" in airway_element
-    assert "stroke-width='2.2'" in upper_element
-    assert "opacity='0.860'" in upper_element
-    assert "stroke-width='2.2'" in lower_element
-    assert "opacity='0.860'" in lower_element
+    assert "stroke-width='2.6'" in upper_element
+    assert "opacity='0.960'" in upper_element
+    assert "stroke-width='2.6'" in lower_element
+    assert "opacity='0.940'" in lower_element
     assert "tract-midsagittal-context" not in result.svg
     assert "data-role='midsagittal-outline-context'" not in result.svg
     assert "data-role='vtl-midsagittal-reference'" not in result.svg
 
 
-def test_neutral_svg_exposes_current_section_without_reference_context() -> None:
+def test_neutral_svg_exposes_current_contour_without_reference_context() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -170,7 +170,7 @@ def test_neutral_svg_exposes_current_section_without_reference_context() -> None
     assert lower_bbox[3] >= upper_bbox[1]
 
 
-def test_neutral_svg_uses_centerline_section_envelope_as_primary_2d_shape() -> None:
+def test_neutral_svg_uses_complete_upper_and_lower_boundaries_as_primary_2d_shape() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -224,7 +224,7 @@ def test_neutral_svg_primary_boundaries_use_complete_product_2d_without_debug_ro
     assert "class='tract-tongue-boundary'" not in result.svg
 
 
-def test_neutral_svg_exports_airway_section_without_articulator_debug_layers() -> None:
+def test_neutral_svg_exports_airway_contour_without_articulator_debug_layers() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -272,7 +272,7 @@ def test_default_svg_keeps_primary_airway_contours_clear() -> None:
         part for part in result.svg.split("/>") if "class='product-lower-boundary'" in part
     )
 
-    assert "stroke-width='2.2'" in upper_element
-    assert "stroke-width='2.2'" in lower_element
+    assert "stroke-width='2.6'" in upper_element
+    assert "stroke-width='2.6'" in lower_element
     assert "tract-midsagittal-context" not in result.svg
     assert "data-role='secondary-articulator-guide'" not in result.svg
