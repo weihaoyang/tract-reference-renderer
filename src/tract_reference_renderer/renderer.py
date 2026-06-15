@@ -33,6 +33,12 @@ class RenderResult:
     diagnostics: RenderDiagnostics
 
 
+@dataclass(frozen=True)
+class SvgPoint:
+    x: float
+    y: float
+
+
 def _coerce_param_vector(values: Sequence[float]) -> List[float]:
     try:
         vector = [float(value) for value in values]
@@ -89,12 +95,32 @@ def _resolve_parameter_space(
 
 
 def _iter_outline_points(vocal_tract: VocalTract) -> List[Any]:
+    upper, lower = _paired_airway_boundaries(vocal_tract)
     return [
-        *vocal_tract.upper_outline.p,
-        *vocal_tract.lower_outline.p,
+        *upper,
+        *lower,
         *vocal_tract.tongue_outline.p,
         *vocal_tract.epiglottis_outline.p,
     ]
+
+
+def _paired_airway_boundaries(vocal_tract: VocalTract) -> tuple[List[SvgPoint], List[SvgPoint]]:
+    upper: List[SvgPoint] = []
+    lower: List[SvgPoint] = []
+    for sample in getattr(vocal_tract, "center_line", []):
+        point = getattr(sample, "point", None)
+        normal = getattr(sample, "normal", None)
+        min_v = float(getattr(sample, "min_v", 0.0))
+        max_v = float(getattr(sample, "max_v", 0.0))
+        if point is None or normal is None:
+            continue
+        if max_v < min_v:
+            min_v, max_v = max_v, min_v
+        upper.append(SvgPoint(float(point.x) + float(normal.x) * max_v, float(point.y) + float(normal.y) * max_v))
+        lower.append(SvgPoint(float(point.x) + float(normal.x) * min_v, float(point.y) + float(normal.y) * min_v))
+    if len(upper) >= 2 and len(lower) >= 2:
+        return upper, lower
+    return list(vocal_tract.upper_outline.p), list(vocal_tract.lower_outline.p)
 
 
 def _build_view_transform(vocal_tract: VocalTract, width_px: int, height_px: int) -> tuple[float, float, float]:
@@ -164,8 +190,7 @@ def _closed_path(points: Sequence[Any], scale: float, offset_x: float, offset_y:
 
 
 def _airway_path(vocal_tract: VocalTract, scale: float, offset_x: float, offset_y: float) -> str:
-    upper = list(vocal_tract.upper_outline.p)
-    lower = list(vocal_tract.lower_outline.p)
+    upper, lower = _paired_airway_boundaries(vocal_tract)
     if not upper or not lower:
         return ""
     return f"{_path_commands(upper, scale, offset_x, offset_y)} {_path_commands(list(reversed(lower)), scale, offset_x, offset_y).replace('M', 'L', 1)} Z"
@@ -194,9 +219,10 @@ def _svg_path_element(
 
 def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
     scale, offset_x, offset_y = _build_view_transform(vocal_tract, width_px, height_px)
+    upper_boundary, lower_boundary = _paired_airway_boundaries(vocal_tract)
     airway_path = _airway_path(vocal_tract, scale, offset_x, offset_y)
-    upper_path = _path_commands(vocal_tract.upper_outline.p, scale, offset_x, offset_y)
-    lower_path = _path_commands(vocal_tract.lower_outline.p, scale, offset_x, offset_y)
+    upper_path = _path_commands(upper_boundary, scale, offset_x, offset_y)
+    lower_path = _path_commands(lower_boundary, scale, offset_x, offset_y)
     tongue_outline = _without_display_spikes(vocal_tract.tongue_outline.p)
     tongue_line_path = _path_commands(tongue_outline, scale, offset_x, offset_y)
     epiglottis_path = _closed_path(vocal_tract.epiglottis_outline.p, scale, offset_x, offset_y)

@@ -167,9 +167,11 @@ def test_neutral_svg_keeps_tongue_as_secondary_guide_not_airway_boundary() -> No
     tongue_element = next(
         part for part in result.svg.split("/>") if "class='tract-tongue-body'" in part
     )
+    lower_bbox = _path_bbox(result.svg, "tract-lower-boundary")
+    tongue_bbox = _path_bbox(result.svg, "tract-tongue-body")
 
-    assert "M 196.00 553.64 L 171.59 455.78" in lower_element
-    assert "L 136.48 230.50" not in lower_element
+    assert "M 201.70 566.73" in lower_element
+    assert lower_bbox[3] > tongue_bbox[3] + 24
     assert "data-role='secondary-articulator-guide'" in tongue_element
     assert "stroke-dasharray='5 9'" in tongue_element
     assert "stroke-width='1.05'" in tongue_element
