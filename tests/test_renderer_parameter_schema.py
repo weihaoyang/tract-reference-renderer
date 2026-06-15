@@ -52,3 +52,19 @@ def test_owned_normalized_drag_solve_clamps_tongue_side_to_unit_range() -> None:
 
     assert result["blocked"] is False
     assert result["parameter_vector"][16:19] == [0.0, 0.0, 0.0]
+
+
+def test_svg_tongue_layer_is_light_open_curve_not_filled_display_mass() -> None:
+    result = render_tract_svg(
+        [0.5] * 16 + [0.0, 0.0, 0.0],
+        parameter_schema="owned_product_normalized_19d",
+    )
+
+    tongue_element = next(
+        part for part in result.svg.split("/>") if "class='tract-tongue-body'" in part
+    )
+
+    assert "fill='none'" in tongue_element
+    assert " Z'" not in tongue_element
+    assert "stroke-width='9'" not in tongue_element
+    assert "stroke='#F3A9BE'" not in tongue_element

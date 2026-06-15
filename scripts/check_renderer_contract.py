@@ -27,6 +27,8 @@ def main() -> None:
     tongue_element = tongue_match.group(0) if tongue_match else ""
     if "fill='none'" not in tongue_element or " Z'" in tongue_element:
         raise SystemExit("tract-tongue-body must render as an open helper curve, not a closed filled blob")
+    if "stroke-width='9'" in tongue_element or "stroke='#F3A9BE'" in tongue_element:
+        raise SystemExit("tract-tongue-body must stay a light reference curve, not a heavy display mass")
     if missing or forbidden:
         details = []
         if missing:
