@@ -126,13 +126,13 @@ def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -
         part for part in result.svg.split("/>") if "class='tract-section-envelope'" in part
     )
 
-    assert "opacity='0.320'" in airway_element
-    assert "filter='url(#soft-shadow)'" not in airway_element
-    assert "stroke-width='3.2'" in upper_element
-    assert "stroke-width='3'" in lower_element
+    assert "opacity='0.620'" in airway_element
+    assert "filter='url(#soft-shadow)'" in airway_element
+    assert "stroke-width='3.4'" in upper_element
+    assert "stroke-width='3.2'" in lower_element
     assert "fill='none'" in envelope_element
-    assert "stroke='#334155'" in envelope_element
-    assert "opacity='0.220'" in envelope_element
+    assert "stroke='#172033'" in envelope_element
+    assert "opacity='0.720'" in envelope_element
 
 
 def test_neutral_svg_exposes_complete_section_envelope_from_helper() -> None:
@@ -172,8 +172,8 @@ def test_neutral_svg_keeps_tongue_as_secondary_guide_not_airway_boundary() -> No
     assert "L 136.48 230.50" not in lower_element
     assert "data-role='secondary-articulator-guide'" in tongue_element
     assert "stroke-dasharray='5 9'" in tongue_element
-    assert "stroke-width='0.8'" in tongue_element
-    assert "opacity='0.130'" in tongue_element
+    assert "stroke-width='1.05'" in tongue_element
+    assert "opacity='0.180'" in tongue_element
 
 
 def test_tongue_shadow_is_subordinate_to_primary_airway_contours() -> None:
@@ -192,8 +192,8 @@ def test_tongue_shadow_is_subordinate_to_primary_airway_contours() -> None:
         part for part in result.svg.split("/>") if "class='tract-tongue-boundary'" in part
     )
 
-    assert "stroke-width='3.2'" in upper_element
-    assert "stroke-width='3'" in lower_element
+    assert "stroke-width='3.4'" in upper_element
+    assert "stroke-width='3.2'" in lower_element
     assert "data-role='secondary-articulator-guide'" in tongue_shadow_element
-    assert "stroke-width='0.55'" in tongue_shadow_element
-    assert "opacity='0.080'" in tongue_shadow_element
+    assert "stroke-width='0.7'" in tongue_shadow_element
+    assert "opacity='0.110'" in tongue_shadow_element

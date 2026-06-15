@@ -204,7 +204,7 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
     rounded_line = "stroke-linecap='round' stroke-linejoin='round'"
     tongue_guide_line = f"{rounded_line} stroke-dasharray='5 9' data-role='secondary-articulator-guide'"
     tongue_shadow_line = f"{rounded_line} stroke-dasharray='2 10' data-role='secondary-articulator-guide'"
-    airway_style = rounded_join
+    airway_style = f"{rounded_join} filter='url(#soft-shadow)'"
     return (
         f"<svg xmlns='http://www.w3.org/2000/svg' width='{width_px}' height='{height_px}' "
         f"viewBox='0 0 {width_px} {height_px}' data-helper='tract-reference-renderer' "
@@ -219,13 +219,13 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
         "</filter>"
         "</defs>"
         f"<rect x='0' y='0' width='{width_px}' height='{height_px}' rx='18' fill='#FBFDFF'/>"
-        f"{_svg_path_element(d=airway_path, css_class='tract-airway-lumen', fill='url(#airway-fill)', stroke='#BAE6FD', stroke_width=1.4, opacity=0.32, extra=airway_style)}"
-        f"{_svg_path_element(d=airway_path, css_class='tract-section-envelope', fill='none', stroke='#334155', stroke_width=1.2, opacity=0.22, extra=airway_style)}"
-        f"{_svg_path_element(d=tongue_line_path, css_class='tract-tongue-body', stroke='#2F9D61', stroke_width=0.8, opacity=0.13, extra=tongue_guide_line)}"
-        f"{_svg_path_element(d=epiglottis_path, css_class='tract-epiglottis', fill='none', stroke='#8B5CF6', stroke_width=1.4, opacity=0.58, extra=rounded_join)}"
-        f"{_svg_path_element(d=upper_path, css_class='tract-upper-boundary', stroke='#1D4ED8', stroke_width=3.2, extra=rounded_line)}"
-        f"{_svg_path_element(d=lower_path, css_class='tract-lower-boundary', stroke='#BE123C', stroke_width=3.0, extra=rounded_line)}"
-        f"{_svg_path_element(d=tongue_line_path, css_class='tract-tongue-boundary', stroke='#8E2F4A', stroke_width=0.55, opacity=0.08, extra=tongue_shadow_line)}"
+        f"{_svg_path_element(d=airway_path, css_class='tract-airway-lumen', fill='url(#airway-fill)', stroke='#A7D8EF', stroke_width=1.8, opacity=0.62, extra=airway_style)}"
+        f"{_svg_path_element(d=airway_path, css_class='tract-section-envelope', fill='none', stroke='#172033', stroke_width=2.1, opacity=0.72, extra=rounded_join)}"
+        f"{_svg_path_element(d=tongue_line_path, css_class='tract-tongue-body', stroke='#2F9D61', stroke_width=1.05, opacity=0.18, extra=tongue_guide_line)}"
+        f"{_svg_path_element(d=epiglottis_path, css_class='tract-epiglottis', fill='none', stroke='#7C3AED', stroke_width=1.55, opacity=0.66, extra=rounded_join)}"
+        f"{_svg_path_element(d=upper_path, css_class='tract-upper-boundary', stroke='#1D4ED8', stroke_width=3.4, extra=rounded_line)}"
+        f"{_svg_path_element(d=lower_path, css_class='tract-lower-boundary', stroke='#BE123C', stroke_width=3.2, extra=rounded_line)}"
+        f"{_svg_path_element(d=tongue_line_path, css_class='tract-tongue-boundary', stroke='#8E2F4A', stroke_width=0.7, opacity=0.11, extra=tongue_shadow_line)}"
         "</svg>"
     )
 
