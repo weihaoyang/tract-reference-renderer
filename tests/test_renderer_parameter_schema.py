@@ -217,8 +217,10 @@ def test_neutral_svg_primary_boundaries_use_complete_product_2d_without_debug_ro
 
     assert len(upper_line_commands) >= 34
     assert len(lower_line_commands) >= 28
-    assert (80.0, 446.0) in upper_points
-    assert (545.32, 230.3) in lower_points
+    assert min(x for x, _y in upper_points) > 80.0
+    assert max(x for x, _y in lower_points) < 536.0
+    assert min(y for _x, y in lower_points) > min(y for _x, y in upper_points)
+    assert max(y for _x, y in lower_points) >= max(y for _x, y in upper_points) - 1.0
     assert lower_points[-1][0] > lower_points[0][0]
     assert "data-role='helper-tongue-boundary'" not in result.svg
     assert "class='tract-tongue-boundary'" not in result.svg

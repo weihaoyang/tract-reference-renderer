@@ -222,17 +222,31 @@ def _airway_path(vocal_tract: VocalTract, scale: float, offset_x: float, offset_
     return f"{_path_commands(upper, scale, offset_x, offset_y)} {_path_commands(list(reversed(lower)), scale, offset_x, offset_y).replace('M', 'L', 1)} Z"
 
 
+def _airway_path_from_boundaries(
+    upper: Sequence[Any],
+    lower: Sequence[Any],
+    scale: float,
+    offset_x: float,
+    offset_y: float,
+) -> str:
+    if not upper or not lower:
+        return ""
+    lower_reversed = _path_commands(list(reversed(lower)), scale, offset_x, offset_y)
+    return f"{_path_commands(upper, scale, offset_x, offset_y)} {lower_reversed.replace('M', 'L', 1)} Z"
+
+
 def _build_airway_display_paths(
     vocal_tract: VocalTract,
     scale: float,
     offset_x: float,
     offset_y: float,
 ) -> AirwayDisplayPaths:
+    paired_upper, paired_lower = _paired_airway_boundaries(vocal_tract)
     tongue_outline = _without_display_spikes(vocal_tract.tongue_outline.p)
     return AirwayDisplayPaths(
-        lumen=_airway_path(vocal_tract, scale, offset_x, offset_y),
-        upper=_path_commands(vocal_tract.upper_outline.p, scale, offset_x, offset_y),
-        lower=_path_commands(vocal_tract.lower_outline.p, scale, offset_x, offset_y),
+        lumen=_airway_path_from_boundaries(paired_upper, paired_lower, scale, offset_x, offset_y),
+        upper=_path_commands(paired_upper, scale, offset_x, offset_y),
+        lower=_path_commands(paired_lower, scale, offset_x, offset_y),
         tongue=_path_commands(tongue_outline, scale, offset_x, offset_y),
         epiglottis=_closed_path(vocal_tract.epiglottis_outline.p, scale, offset_x, offset_y),
     )
@@ -284,10 +298,10 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
         "</defs>"
         f"<rect x='0' y='0' width='{width_px}' height='{height_px}' rx='18' fill='#FBFDFF'/>"
         f"{_svg_path_element(d=paths.lumen, css_class='product-airway-lumen', fill='url(#airway-fill)', stroke='#BAE6FD', stroke_width=0.9, opacity=0.34, extra=airway_style)}"
-        f"{_svg_path_element(d=paths.epiglottis, css_class='product-epiglottis-outline', fill='none', stroke='#7C3AED', stroke_width=1.0, opacity=0.2, extra=epiglottis_style)}"
+        f"{_svg_path_element(d=paths.epiglottis, css_class='product-epiglottis-outline', fill='none', stroke='#7C3AED', stroke_width=0.8, opacity=0.14, extra=epiglottis_style)}"
         f"{_svg_path_element(d=paths.upper, css_class='product-upper-boundary', stroke='#0F5E9C', stroke_width=2.6, opacity=0.96, extra=upper_style)}"
         f"{_svg_path_element(d=paths.lower, css_class='product-lower-boundary', stroke='#0F766E', stroke_width=2.6, opacity=0.94, extra=lower_style)}"
-        f"{_svg_path_element(d=paths.tongue, css_class='product-tongue-outline', stroke='#BE123C', stroke_width=2.2, opacity=0.86, extra=tongue_style)}"
+        f"{_svg_path_element(d=paths.tongue, css_class='product-tongue-outline', stroke='#BE123C', stroke_width=1.3, opacity=0.32, extra=tongue_style)}"
         "</svg>"
     )
 
