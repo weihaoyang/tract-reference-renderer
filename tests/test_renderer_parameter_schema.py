@@ -128,7 +128,8 @@ def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -
     assert "opacity='0.820'" in upper_element
     assert "stroke-width='2.05'" in lower_element
     assert "opacity='0.820'" in lower_element
-    assert "tract-midsagittal-context" in result.svg
+    assert "tract-midsagittal-context" not in result.svg
+    assert "data-role='midsagittal-outline-context'" not in result.svg
     assert "data-role='vtl-midsagittal-reference'" not in result.svg
 
 
@@ -144,6 +145,7 @@ def test_neutral_svg_exposes_current_section_without_reference_context() -> None
 
     assert "data-helper='tract-reference-renderer'" in result.svg
     assert "data-role='centerline-section-airway'" in result.svg
+    assert "data-role='midsagittal-outline-context'" not in result.svg
     assert "data-role='vtl-midsagittal-reference'" not in result.svg
     assert "data-role='secondary-articulator-guide'" not in result.svg
     assert upper_bbox[0] <= airway_bbox[2]
@@ -220,5 +222,5 @@ def test_default_svg_keeps_primary_airway_contours_clear() -> None:
 
     assert "stroke-width='2.05'" in upper_element
     assert "stroke-width='2.05'" in lower_element
-    assert "tract-midsagittal-context" in result.svg
+    assert "tract-midsagittal-context" not in result.svg
     assert "tract-tongue-boundary" not in result.svg
