@@ -3,7 +3,13 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Mapping, Sequence
 
-from .renderer import DEFAULT_HEIGHT_PX, DEFAULT_WIDTH_PX, _coerce_param_vector, _looks_like_owned_normalized_vector, render_tract_svg
+from .renderer import (
+    DEFAULT_HEIGHT_PX,
+    DEFAULT_WIDTH_PX,
+    _coerce_param_vector,
+    _looks_like_owned_normalized_vector,
+    render_tract_svg,
+)
 from .vocal_tract.geometry import VocalTract
 from .vocal_tract.params import ParamIndex
 
@@ -74,6 +80,7 @@ def solve_drag(
     control_id: str,
     target_xyz_cm: Sequence[float],
     tract_params: Sequence[float],
+    parameter_schema: str | None = None,
     width_px: int = DEFAULT_WIDTH_PX,
     height_px: int = DEFAULT_HEIGHT_PX,
 ) -> Dict[str, Any]:
@@ -99,7 +106,23 @@ def solve_drag(
             "product_runtime_allowed": False,
         }
 
-    owned_normalized = _looks_like_owned_normalized_vector(vector)
+    schema = str(parameter_schema or "").strip()
+    if schema in {"owned_product_normalized_19d", "owned_normalized_19d"}:
+        owned_normalized = True
+    elif schema in {"vtl_physical_19d", "physical_19d"}:
+        owned_normalized = False
+    elif schema in {"", "auto"}:
+        owned_normalized = _looks_like_owned_normalized_vector(vector)
+    else:
+        return {
+            "schema_version": "tract-reference-renderer.drag_solve.v1",
+            "status": "blocked",
+            "blocked": True,
+            "blocked_reason": "unsupported_parameter_schema",
+            "parameter_schema": schema,
+            "control_point_id": control_id,
+            "product_runtime_allowed": False,
+        }
     next_vector = list(vector)
     changed: List[str] = []
     target_values = [float(target_xyz_cm[0]), float(target_xyz_cm[1]), float(target_xyz_cm[2] if len(target_xyz_cm) > 2 else 0.0)]
@@ -116,12 +139,18 @@ def solve_drag(
         name: float(next_vector[index])
         for index, name in enumerate(PARAMETER_NAMES)
     }
-    render_result = render_tract_svg(next_vector, width_px=width_px, height_px=height_px)
+    resolved_schema = "owned_product_normalized_19d" if owned_normalized else "vtl_physical_19d"
+    render_result = render_tract_svg(
+        next_vector,
+        width_px=width_px,
+        height_px=height_px,
+        parameter_schema=resolved_schema,
+    )
     diagnostics = asdict(render_result.diagnostics)
     diagnostics.update(
         {
             "solver": "helper_axis_control_parameter_projection",
-            "input_parameter_space": "owned_product_normalized_19d" if owned_normalized else "vtl_physical_19d",
+            "input_parameter_space": resolved_schema,
             "control_id": control_id,
         }
     )
@@ -148,7 +177,7 @@ def solve_drag(
         "geometry_provenance": {
             "runtime": "tract_reference_renderer_ipc",
             "lineage": "standalone_reference_renderer_ipc_drag_solve",
-            "parameter_schema": "owned_product_normalized_19d" if owned_normalized else "vtl_physical_19d",
+            "parameter_schema": resolved_schema,
             "ipc_boundary": "localhost_websocket",
             "external_reference_helper": True,
             "clinical_truth_claim_allowed": False,
@@ -167,6 +196,7 @@ def solve_multi_drag(
     *,
     drag_targets: Sequence[Mapping[str, Any]],
     tract_params: Sequence[float],
+    parameter_schema: str | None = None,
     width_px: int = DEFAULT_WIDTH_PX,
     height_px: int = DEFAULT_HEIGHT_PX,
 ) -> Dict[str, Any]:
@@ -179,6 +209,7 @@ def solve_multi_drag(
             control_id=str(target.get("control_id", "")),
             target_xyz_cm=target.get("target_xyz_cm", (target.get("x_cm", 0.0), target.get("y_cm", 0.0), target.get("z_cm", 0.0))),
             tract_params=current_vector,
+            parameter_schema=parameter_schema,
             width_px=width_px,
             height_px=height_px,
         )
@@ -197,7 +228,12 @@ def solve_multi_drag(
             if name not in changed:
                 changed.append(str(name))
 
-    render_result = render_tract_svg(current_vector, width_px=width_px, height_px=height_px)
+    render_result = render_tract_svg(
+        current_vector,
+        width_px=width_px,
+        height_px=height_px,
+        parameter_schema=parameter_schema,
+    )
     return {
         "schema_version": "tract-reference-renderer.multi_drag_solve.v1",
         "status": "projected_valid",

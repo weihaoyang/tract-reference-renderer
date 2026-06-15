@@ -16,7 +16,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    result = render_tract_svg(neutral_param_vector())
+    result = render_tract_svg(neutral_param_vector(), parameter_schema="vtl_physical_19d")
     output_path = Path(args.output)
     if not output_path.is_absolute():
         output_path = Path(__file__).resolve().parents[1] / output_path
@@ -26,7 +26,7 @@ def main() -> None:
     print(f"upper_outline_points={result.diagnostics.upper_outline_points}")
     print(f"lower_outline_points={result.diagnostics.lower_outline_points}")
     print(f"tongue_outline_points={result.diagnostics.tongue_outline_points}")
-    mesh3d = build_tract_mesh3d_payload(neutral_param_vector())
+    mesh3d = build_tract_mesh3d_payload(neutral_param_vector(), parameter_schema="vtl_physical_19d")
     print(f"mesh3d_surfaces={len(mesh3d['surfaces'])}")
     print(f"mesh3d_triangles={mesh3d['reference_renderer_diagnostics']['triangle_count']}")
 

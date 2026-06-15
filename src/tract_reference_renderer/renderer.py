@@ -72,9 +72,20 @@ def _decode_owned_normalized_vector(vocal_tract: VocalTract, vector: Sequence[fl
     return decoded
 
 
-def _resolve_parameter_space(vocal_tract: VocalTract, vector: Sequence[float]) -> tuple[List[float], str]:
-    if _looks_like_owned_normalized_vector(vector):
+def _resolve_parameter_space(
+    vocal_tract: VocalTract,
+    vector: Sequence[float],
+    parameter_schema: str | None = None,
+) -> tuple[List[float], str]:
+    schema = str(parameter_schema or "").strip()
+    if schema in {"owned_product_normalized_19d", "owned_normalized_19d"}:
         return _decode_owned_normalized_vector(vocal_tract, vector), "owned_product_normalized_19d"
+    if schema in {"vtl_physical_19d", "physical_19d"}:
+        return list(vector), "vtl_physical_19d"
+    if schema not in {"", "auto"}:
+        raise ValueError(f"unsupported parameter_schema: {schema}")
+    if _looks_like_owned_normalized_vector(vector):
+        return _decode_owned_normalized_vector(vocal_tract, vector), "owned_product_normalized_19d_auto"
     return list(vector), "vtl_physical_19d"
 
 
@@ -130,8 +141,12 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
     )
 
 
-def _apply_params(vocal_tract: VocalTract, vector: Sequence[float]) -> str:
-    resolved_vector, parameter_space = _resolve_parameter_space(vocal_tract, vector)
+def _apply_params(
+    vocal_tract: VocalTract,
+    vector: Sequence[float],
+    parameter_schema: str | None = None,
+) -> str:
+    resolved_vector, parameter_space = _resolve_parameter_space(vocal_tract, vector, parameter_schema)
     for index, value in enumerate(vector):
         param = vocal_tract.params[index]
         bounded = min(max(float(resolved_vector[index]), float(param.min_val)), float(param.max_val))
@@ -152,10 +167,11 @@ def render_tract_svg(
     width_px: int = DEFAULT_WIDTH_PX,
     height_px: int = DEFAULT_HEIGHT_PX,
     render_target: str = "current",
+    parameter_schema: str | None = None,
 ) -> RenderResult:
     vector = _coerce_param_vector(tract_params)
     vocal_tract = VocalTract()
-    parameter_space = _apply_params(vocal_tract, vector)
+    parameter_space = _apply_params(vocal_tract, vector, parameter_schema)
     diagnostics = RenderDiagnostics(
         render_target=render_target,
         param_count=len(vector),
@@ -183,6 +199,7 @@ def render_svg_pair(
     render_target: str = "current",
     width_px: int = DEFAULT_WIDTH_PX,
     height_px: int = DEFAULT_HEIGHT_PX,
+    parameter_schema: str | None = None,
 ) -> Dict[str, Any]:
     if render_target not in {"current", "target", "both"}:
         raise ValueError("render_target must be one of: current, target, both")
@@ -194,6 +211,7 @@ def render_svg_pair(
             width_px=width_px,
             height_px=height_px,
             render_target="current",
+            parameter_schema=parameter_schema,
         )
     if render_target in {"target", "both"}:
         if target_tract_params is None:
@@ -203,6 +221,7 @@ def render_svg_pair(
             width_px=width_px,
             height_px=height_px,
             render_target="target",
+            parameter_schema=parameter_schema,
         )
     diagnostics: Dict[str, Any] = {"render_target": render_target}
     if current_result is not None:

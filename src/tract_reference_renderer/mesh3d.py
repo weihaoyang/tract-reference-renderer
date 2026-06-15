@@ -70,10 +70,14 @@ def _serialize_polyline_3d(path_name: str, line_strip: Any) -> Dict[str, Any]:
     return {"name": path_name, "positions": positions}
 
 
-def build_tract_mesh3d_payload(tract_params_vector: Sequence[float]) -> Dict[str, Any]:
+def build_tract_mesh3d_payload(
+    tract_params_vector: Sequence[float],
+    *,
+    parameter_schema: str | None = None,
+) -> Dict[str, Any]:
     vector = _coerce_param_vector(tract_params_vector)
     vocal_tract = VocalTract()
-    parameter_space = _apply_params(vocal_tract, vector)
+    parameter_space = _apply_params(vocal_tract, vector, parameter_schema)
 
     surfaces: List[Dict[str, Any]] = []
     for surface_index, surface in enumerate(getattr(vocal_tract, "surfaces_list", [])):

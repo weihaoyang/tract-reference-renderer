@@ -53,6 +53,7 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
                     (payload.get("x_cm", 0.0), payload.get("y_cm", 0.0), payload.get("z_cm", 0.0)),
                 ),
                 tract_params=payload.get("current_tract_params", payload.get("tract_params", [])),
+                parameter_schema=str(payload.get("parameter_schema", "") or ""),
                 width_px=int(payload.get("width_px", DEFAULT_WIDTH_PX)),
                 height_px=int(payload.get("height_px", DEFAULT_HEIGHT_PX)),
             )
@@ -70,6 +71,7 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
             solve = solve_multi_drag(
                 drag_targets=payload.get("drag_targets", []),
                 tract_params=payload.get("current_tract_params", payload.get("tract_params", [])),
+                parameter_schema=str(payload.get("parameter_schema", "") or ""),
                 width_px=int(payload.get("width_px", DEFAULT_WIDTH_PX)),
                 height_px=int(payload.get("height_px", DEFAULT_HEIGHT_PX)),
             )
@@ -86,6 +88,7 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         try:
             result = build_tract_mesh3d_payload(
                 payload.get("current_tract_params", payload.get("tract_params", [])),
+                parameter_schema=str(payload.get("parameter_schema", "") or ""),
             )
         except Exception as exc:
             return _error_response(request_id, str(exc))
@@ -108,6 +111,7 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
             render_target=render_target,
             width_px=int(payload.get("width_px", DEFAULT_WIDTH_PX)),
             height_px=int(payload.get("height_px", DEFAULT_HEIGHT_PX)),
+            parameter_schema=str(payload.get("parameter_schema", "") or ""),
         )
     except KeyError as exc:
         return _error_response(request_id, f"missing required field: {exc.args[0]}")

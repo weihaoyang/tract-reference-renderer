@@ -15,10 +15,11 @@ This repository contains GPL research/helper code, including copied or translite
 - accepts JSON requests with:
   - `type?: "geometry_3d" | "health"`
   - `request_id: string`
+  - `type?: "geometry_2d" | "geometry_3d" | "health" | "list_controls" | "drag_solve" | "multi_drag_solve"`
   - `current_tract_params: array[19]`
   - `target_tract_params?: array[19]`
+  - `parameter_schema?: "owned_product_normalized_19d" | "vtl_physical_19d" | "auto"`
   - `render_target?: "current" | "target" | "both"`
-  - `type?: "health" | "list_controls" | "drag_solve" | "multi_drag_solve"`
 - returns JSON with:
   - `request_id`
   - `status: "ok" | "error"`
@@ -74,8 +75,10 @@ py -3 -m tract_reference_renderer
 
 ```json
 {
+  "type": "geometry_2d",
   "request_id": "demo-1",
   "current_tract_params": [1.0, -4.75, 0.0, -2.0, -0.07, 0.95, 0.0, -0.1, -0.4, -1.46, 3.5, -1.0, 2.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0],
+  "parameter_schema": "vtl_physical_19d",
   "render_target": "current"
 }
 ```
@@ -106,6 +109,7 @@ Send this JSON over the local WebSocket:
   "type": "drag_solve",
   "request_id": "drag-1",
   "current_tract_params": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0],
+  "parameter_schema": "owned_product_normalized_19d",
   "control_id": "tongue_body_handle",
   "x_cm": 0.52,
   "y_cm": 0.62,
