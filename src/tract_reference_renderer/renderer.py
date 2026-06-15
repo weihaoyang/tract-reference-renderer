@@ -9,7 +9,8 @@ from .vocal_tract.params import ParamIndex
 
 DEFAULT_WIDTH_PX = 640
 DEFAULT_HEIGHT_PX = 640
-_SVG_PADDING_PX = 34.0
+_SVG_PADDING_X_PX = 80.0
+_SVG_PADDING_Y_PX = 56.0
 
 
 @dataclass
@@ -106,8 +107,8 @@ def _build_view_transform(vocal_tract: VocalTract, width_px: int, height_px: int
     max_y = max(float(point.y) for point in points)
     span_x = max(max_x - min_x, 1.0e-6)
     span_y = max(max_y - min_y, 1.0e-6)
-    drawable_width = max(float(width_px) - 2.0 * _SVG_PADDING_PX, 1.0)
-    drawable_height = max(float(height_px) - 2.0 * _SVG_PADDING_PX, 1.0)
+    drawable_width = max(float(width_px) - 2.0 * _SVG_PADDING_X_PX, 1.0)
+    drawable_height = max(float(height_px) - 2.0 * _SVG_PADDING_Y_PX, 1.0)
     scale = min(drawable_width / span_x, drawable_height / span_y)
     offset_x = (float(width_px) - span_x * scale) * 0.5 - min_x * scale
     offset_y = (float(height_px) - span_y * scale) * 0.5 + max_y * scale

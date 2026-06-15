@@ -1,5 +1,20 @@
 from tract_reference_renderer.renderer import render_tract_svg
 from tract_reference_renderer.drag_solver import solve_drag
+import re
+
+
+def _path_bbox(svg: str, css_class: str) -> tuple[float, float, float, float]:
+    match = re.search(r"class='" + re.escape(css_class) + r"' d='([^']+)'", svg)
+    assert match is not None
+    values = [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", match.group(1))]
+    points = list(zip(values[0::2], values[1::2]))
+    assert points
+    return (
+        min(x for x, _y in points),
+        min(y for _x, y in points),
+        max(x for x, _y in points),
+        max(y for _x, y in points),
+    )
 
 
 def test_owned_normalized_midpoint_is_neutral_for_all_parameters() -> None:
@@ -68,3 +83,25 @@ def test_svg_tongue_layer_is_light_open_curve_not_filled_display_mass() -> None:
     assert " Z'" not in tongue_element
     assert "stroke-width='9'" not in tongue_element
     assert "stroke='#F3A9BE'" not in tongue_element
+
+
+def test_neutral_svg_keeps_product_section_readable_inside_square_canvas() -> None:
+    result = render_tract_svg(
+        [0.5] * 19,
+        parameter_schema="owned_product_normalized_19d",
+    )
+
+    airway_bbox = _path_bbox(result.svg, "tract-airway-lumen")
+    tongue_bbox = _path_bbox(result.svg, "tract-tongue-body")
+    upper_bbox = _path_bbox(result.svg, "tract-upper-boundary")
+    lower_bbox = _path_bbox(result.svg, "tract-lower-boundary")
+
+    assert result.width_px == result.height_px == 640
+    assert airway_bbox[0] >= 56
+    assert airway_bbox[2] <= 584
+    assert airway_bbox[1] >= 58
+    assert airway_bbox[3] <= 582
+    assert 0.32 <= (airway_bbox[2] - airway_bbox[0]) / result.width_px <= 0.76
+    assert 0.40 <= (airway_bbox[3] - airway_bbox[1]) / result.height_px <= 0.82
+    assert tongue_bbox[1] > upper_bbox[1] + 24
+    assert tongue_bbox[3] < lower_bbox[3] - 24
