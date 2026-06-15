@@ -98,7 +98,7 @@ def test_neutral_svg_keeps_product_section_readable_inside_square_canvas() -> No
     assert airway_bbox[1] >= 58
     assert airway_bbox[3] <= 582
     assert 0.32 <= (airway_bbox[2] - airway_bbox[0]) / result.width_px <= 0.76
-    assert 0.40 <= (airway_bbox[3] - airway_bbox[1]) / result.height_px <= 0.82
+    assert 0.20 <= (airway_bbox[3] - airway_bbox[1]) / result.height_px <= 0.74
     assert upper_bbox[1] <= airway_bbox[1] + 20
     assert lower_bbox[3] >= airway_bbox[3] - 20
     assert upper_bbox[2] > upper_bbox[0]
@@ -121,12 +121,14 @@ def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -
         part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
     )
 
-    assert "opacity='0.720'" in airway_element
+    assert "opacity='0.920'" in airway_element
     assert "filter='url(#soft-shadow)'" in airway_element
     assert "data-role='centerline-section-airway'" in airway_element
-    assert "stroke-width='3.1'" in upper_element
-    assert "stroke-width='3'" in lower_element
-    assert "tract-midsagittal-context" not in result.svg
+    assert "stroke-width='2.05'" in upper_element
+    assert "opacity='0.820'" in upper_element
+    assert "stroke-width='2.05'" in lower_element
+    assert "opacity='0.820'" in lower_element
+    assert "tract-midsagittal-context" in result.svg
     assert "data-role='vtl-midsagittal-reference'" not in result.svg
 
 
@@ -166,7 +168,7 @@ def test_neutral_svg_uses_centerline_section_as_primary_2d_shape() -> None:
     assert airway_bbox[3] > airway_bbox[1]
 
 
-def test_neutral_svg_primary_boundaries_use_full_midsagittal_outline() -> None:
+def test_neutral_svg_primary_boundaries_use_centerline_section_outline() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -181,8 +183,10 @@ def test_neutral_svg_primary_boundaries_use_full_midsagittal_outline() -> None:
     upper_line_commands = re.findall(r"[ML] ", upper_element)
     lower_line_commands = re.findall(r"[ML] ", lower_element)
 
-    assert len(upper_line_commands) == result.diagnostics.upper_outline_points
-    assert len(lower_line_commands) == result.diagnostics.lower_outline_points
+    assert len(upper_line_commands) <= 48
+    assert len(lower_line_commands) <= 48
+    assert len(upper_line_commands) >= 8
+    assert len(lower_line_commands) >= 8
 
 
 def test_neutral_svg_does_not_export_tongue_as_default_display_layer() -> None:
@@ -214,7 +218,7 @@ def test_default_svg_keeps_primary_airway_contours_clear() -> None:
         part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
     )
 
-    assert "stroke-width='3.1'" in upper_element
-    assert "stroke-width='3'" in lower_element
-    assert "tract-midsagittal-context" not in result.svg
+    assert "stroke-width='2.05'" in upper_element
+    assert "stroke-width='2.05'" in lower_element
+    assert "tract-midsagittal-context" in result.svg
     assert "tract-tongue-boundary" not in result.svg

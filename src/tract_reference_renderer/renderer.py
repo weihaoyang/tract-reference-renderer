@@ -129,8 +129,25 @@ def _paired_airway_boundaries(vocal_tract: VocalTract) -> tuple[List[SvgPoint], 
         upper.append(SvgPoint(float(point.x) + float(normal.x) * max_v, float(point.y) + float(normal.y) * max_v))
         lower.append(SvgPoint(float(point.x) + float(normal.x) * min_v, float(point.y) + float(normal.y) * min_v))
     if len(upper) >= 2 and len(lower) >= 2:
-        return upper, lower
+        return _simplify_boundary_points(upper), _simplify_boundary_points(lower)
     return list(vocal_tract.upper_outline.p), list(vocal_tract.lower_outline.p)
+
+
+def _simplify_boundary_points(points: Sequence[SvgPoint], max_points: int = 48) -> List[SvgPoint]:
+    cleaned = [point for point in points if point.x == point.x and point.y == point.y]
+    if len(cleaned) <= max_points:
+        return cleaned
+    if max_points < 2:
+        return cleaned[:1]
+    last_index = len(cleaned) - 1
+    simplified: List[SvgPoint] = []
+    for output_index in range(max_points):
+        source_index = round(output_index * last_index / (max_points - 1))
+        point = cleaned[source_index]
+        if simplified and abs(point.x - simplified[-1].x) < 1.0e-9 and abs(point.y - simplified[-1].y) < 1.0e-9:
+            continue
+        simplified.append(point)
+    return simplified
 
 
 def _build_view_transform(vocal_tract: VocalTract, width_px: int, height_px: int) -> tuple[float, float, float]:
@@ -230,11 +247,12 @@ def _build_airway_display_paths(
 ) -> AirwayDisplayPaths:
     tongue_outline = _without_display_spikes(vocal_tract.tongue_outline.p)
     tongue_line_path = _path_commands(tongue_outline, scale, offset_x, offset_y)
+    section_upper, section_lower = _section_boundary_paths(vocal_tract, scale, offset_x, offset_y)
     return AirwayDisplayPaths(
-        lumen=_airway_path(vocal_tract, scale, offset_x, offset_y),
+        lumen=_section_envelope_path(vocal_tract, scale, offset_x, offset_y),
         midsagittal_context=_airway_path(vocal_tract, scale, offset_x, offset_y),
-        upper=_path_commands(vocal_tract.upper_outline.p, scale, offset_x, offset_y),
-        lower=_path_commands(vocal_tract.lower_outline.p, scale, offset_x, offset_y),
+        upper=section_upper,
+        lower=section_lower,
         tongue=tongue_line_path,
         tongue_shadow=tongue_line_path,
         epiglottis=_closed_path(vocal_tract.epiglottis_outline.p, scale, offset_x, offset_y),
@@ -270,24 +288,26 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
     airway_style = f"{rounded_join} filter='url(#soft-shadow)' data-role='centerline-section-airway'"
     upper_style = f"{rounded_line} data-role='centerline-section-upper'"
     lower_style = f"{rounded_line} data-role='centerline-section-lower'"
+    context_style = "stroke-linecap='round' stroke-linejoin='round' data-role='midsagittal-outline-context'"
     return (
         f"<svg xmlns='http://www.w3.org/2000/svg' width='{width_px}' height='{height_px}' "
         f"viewBox='0 0 {width_px} {height_px}' data-helper='tract-reference-renderer' "
         "data-coordinate-frame='midsagittal-reference-v1'>"
         "<defs>"
         "<linearGradient id='airway-fill' x1='0' x2='1' y1='0' y2='1'>"
-        "<stop offset='0%' stop-color='#DFF7FF'/>"
-        "<stop offset='100%' stop-color='#F5FBFF'/>"
+        "<stop offset='0%' stop-color='#E0F2FE'/>"
+        "<stop offset='100%' stop-color='#F8FAFC'/>"
         "</linearGradient>"
         "<filter id='soft-shadow' x='-20%' y='-20%' width='140%' height='140%'>"
         "<feDropShadow dx='0' dy='3' stdDeviation='5' flood-color='#0f172a' flood-opacity='0.12'/>"
         "</filter>"
         "</defs>"
         f"<rect x='0' y='0' width='{width_px}' height='{height_px}' rx='18' fill='#FBFDFF'/>"
-        f"{_svg_path_element(d=paths.lumen, css_class='tract-airway-lumen', fill='url(#airway-fill)', stroke='#A7D8EF', stroke_width=1.8, opacity=0.72, extra=airway_style)}"
-        f"{_svg_path_element(d=paths.epiglottis, css_class='tract-epiglottis', fill='none', stroke='#7C3AED', stroke_width=1.1, opacity=0.36, extra=rounded_join)}"
-        f"{_svg_path_element(d=paths.upper, css_class='tract-upper-boundary', stroke='#1D4ED8', stroke_width=3.1, extra=upper_style)}"
-        f"{_svg_path_element(d=paths.lower, css_class='tract-lower-boundary', stroke='#BE123C', stroke_width=3.0, extra=lower_style)}"
+        f"{_svg_path_element(d=paths.midsagittal_context, css_class='tract-midsagittal-context', fill='none', stroke='#94A3B8', stroke_width=0.9, opacity=0.18, extra=context_style)}"
+        f"{_svg_path_element(d=paths.epiglottis, css_class='tract-epiglottis', fill='none', stroke='#8B5CF6', stroke_width=0.9, opacity=0.20, extra=rounded_join)}"
+        f"{_svg_path_element(d=paths.lumen, css_class='tract-airway-lumen', fill='url(#airway-fill)', stroke='#38BDF8', stroke_width=1.4, opacity=0.92, extra=airway_style)}"
+        f"{_svg_path_element(d=paths.upper, css_class='tract-upper-boundary', stroke='#0369A1', stroke_width=2.05, opacity=0.82, extra=upper_style)}"
+        f"{_svg_path_element(d=paths.lower, css_class='tract-lower-boundary', stroke='#0F766E', stroke_width=2.05, opacity=0.82, extra=lower_style)}"
         "</svg>"
     )
 

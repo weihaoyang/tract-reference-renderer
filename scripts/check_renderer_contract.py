@@ -13,6 +13,7 @@ def main() -> None:
         "data-helper='tract-reference-renderer'",
         "data-coordinate-frame='midsagittal-reference-v1'",
         "tract-airway-lumen",
+        "tract-midsagittal-context",
         "tract-epiglottis",
         "tract-upper-boundary",
         "tract-lower-boundary",
