@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from tract_reference_renderer.renderer import render_tract_svg
 
 
@@ -21,6 +23,10 @@ def main() -> None:
     ]
     missing = [token for token in required_tokens if token not in svg]
     forbidden = [token for token in ["<polyline", "<script", "<foreignObject"] if token in svg]
+    tongue_match = re.search(r"<path class='tract-tongue-body'[^>]+>", svg)
+    tongue_element = tongue_match.group(0) if tongue_match else ""
+    if "fill='none'" not in tongue_element or " Z'" in tongue_element:
+        raise SystemExit("tract-tongue-body must render as an open helper curve, not a closed filled blob")
     if missing or forbidden:
         details = []
         if missing:
