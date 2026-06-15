@@ -34,12 +34,6 @@ class RenderResult:
 
 
 @dataclass(frozen=True)
-class SvgPoint:
-    x: float
-    y: float
-
-
-@dataclass(frozen=True)
 class AirwayDisplayPaths:
     lumen: str
     upper: str
@@ -112,40 +106,8 @@ def _iter_outline_points(vocal_tract: VocalTract) -> List[Any]:
     ]
 
 
-def _paired_airway_boundaries(vocal_tract: VocalTract) -> tuple[List[SvgPoint], List[SvgPoint]]:
-    upper: List[SvgPoint] = []
-    lower: List[SvgPoint] = []
-    for sample in getattr(vocal_tract, "center_line", []):
-        point = getattr(sample, "point", None)
-        normal = getattr(sample, "normal", None)
-        min_v = float(getattr(sample, "min_v", 0.0))
-        max_v = float(getattr(sample, "max_v", 0.0))
-        if point is None or normal is None:
-            continue
-        if max_v < min_v:
-            min_v, max_v = max_v, min_v
-        upper.append(SvgPoint(float(point.x) + float(normal.x) * max_v, float(point.y) + float(normal.y) * max_v))
-        lower.append(SvgPoint(float(point.x) + float(normal.x) * min_v, float(point.y) + float(normal.y) * min_v))
-    if len(upper) >= 2 and len(lower) >= 2:
-        return _simplify_boundary_points(upper), _simplify_boundary_points(lower)
+def _primary_airway_boundaries(vocal_tract: VocalTract) -> tuple[List[Any], List[Any]]:
     return list(vocal_tract.upper_outline.p), list(vocal_tract.lower_outline.p)
-
-
-def _simplify_boundary_points(points: Sequence[SvgPoint], max_points: int = 48) -> List[SvgPoint]:
-    cleaned = [point for point in points if point.x == point.x and point.y == point.y]
-    if len(cleaned) <= max_points:
-        return cleaned
-    if max_points < 2:
-        return cleaned[:1]
-    last_index = len(cleaned) - 1
-    simplified: List[SvgPoint] = []
-    for output_index in range(max_points):
-        source_index = round(output_index * last_index / (max_points - 1))
-        point = cleaned[source_index]
-        if simplified and abs(point.x - simplified[-1].x) < 1.0e-9 and abs(point.y - simplified[-1].y) < 1.0e-9:
-            continue
-        simplified.append(point)
-    return simplified
 
 
 def _build_view_transform(vocal_tract: VocalTract, width_px: int, height_px: int) -> tuple[float, float, float]:
@@ -241,12 +203,12 @@ def _build_airway_display_paths(
     offset_x: float,
     offset_y: float,
 ) -> AirwayDisplayPaths:
-    paired_upper, paired_lower = _paired_airway_boundaries(vocal_tract)
+    upper, lower = _primary_airway_boundaries(vocal_tract)
     tongue_outline = _without_display_spikes(vocal_tract.tongue_outline.p)
     return AirwayDisplayPaths(
-        lumen=_airway_path_from_boundaries(paired_upper, paired_lower, scale, offset_x, offset_y),
-        upper=_path_commands(paired_upper, scale, offset_x, offset_y),
-        lower=_path_commands(paired_lower, scale, offset_x, offset_y),
+        lumen=_airway_path_from_boundaries(upper, lower, scale, offset_x, offset_y),
+        upper=_path_commands(upper, scale, offset_x, offset_y),
+        lower=_path_commands(lower, scale, offset_x, offset_y),
         tongue=_path_commands(tongue_outline, scale, offset_x, offset_y),
         epiglottis=_closed_path(vocal_tract.epiglottis_outline.p, scale, offset_x, offset_y),
     )

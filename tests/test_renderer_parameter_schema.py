@@ -170,7 +170,7 @@ def test_neutral_svg_exposes_current_contour_without_reference_context() -> None
     assert lower_bbox[3] >= upper_bbox[1]
 
 
-def test_neutral_svg_uses_complete_upper_and_lower_boundaries_as_primary_2d_shape() -> None:
+def test_neutral_svg_uses_anatomical_upper_and_lower_outlines_as_primary_2d_shape() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -198,7 +198,7 @@ def test_neutral_svg_uses_complete_upper_and_lower_boundaries_as_primary_2d_shap
     assert airway_points[len(upper_points) :] == list(reversed(lower_points))
 
 
-def test_neutral_svg_primary_boundaries_use_complete_product_2d_without_debug_roles() -> None:
+def test_neutral_svg_primary_outlines_use_complete_product_2d_without_debug_roles() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -215,11 +215,11 @@ def test_neutral_svg_primary_boundaries_use_complete_product_2d_without_debug_ro
     upper_points = _path_points(result.svg, "product-upper-boundary")
     lower_points = _path_points(result.svg, "product-lower-boundary")
 
-    assert len(upper_line_commands) >= 34
-    assert len(lower_line_commands) >= 28
-    assert min(x for x, _y in upper_points) > 80.0
-    assert max(x for x, _y in lower_points) < 536.0
-    assert min(y for _x, y in lower_points) > min(y for _x, y in upper_points)
+    assert len(upper_line_commands) >= 18
+    assert len(lower_line_commands) >= 18
+    assert min(x for x, _y in upper_points) >= 80.0
+    assert max(x for x, _y in lower_points) <= 560.0
+    assert min(y for _x, y in lower_points) >= min(y for _x, y in upper_points) - 1.0
     assert max(y for _x, y in lower_points) >= max(y for _x, y in upper_points) - 1.0
     assert lower_points[-1][0] > lower_points[0][0]
     assert "data-role='helper-tongue-boundary'" not in result.svg
