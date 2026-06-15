@@ -144,5 +144,30 @@ def test_neutral_svg_keeps_tongue_as_secondary_guide_not_airway_boundary() -> No
 
     assert "M 196.00 553.64 L 171.59 455.78" in lower_element
     assert "L 136.48 230.50" not in lower_element
-    assert "stroke-dasharray='4 6'" in tongue_element
-    assert "opacity='0.340'" in tongue_element
+    assert "data-role='secondary-articulator-guide'" in tongue_element
+    assert "stroke-dasharray='5 9'" in tongue_element
+    assert "stroke-width='0.8'" in tongue_element
+    assert "opacity='0.130'" in tongue_element
+
+
+def test_tongue_shadow_is_subordinate_to_primary_airway_contours() -> None:
+    result = render_tract_svg(
+        [0.5] * 19,
+        parameter_schema="owned_product_normalized_19d",
+    )
+
+    upper_element = next(
+        part for part in result.svg.split("/>") if "class='tract-upper-boundary'" in part
+    )
+    lower_element = next(
+        part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
+    )
+    tongue_shadow_element = next(
+        part for part in result.svg.split("/>") if "class='tract-tongue-boundary'" in part
+    )
+
+    assert "stroke-width='4'" in upper_element
+    assert "stroke-width='3.4'" in lower_element
+    assert "data-role='secondary-articulator-guide'" in tongue_shadow_element
+    assert "stroke-width='0.55'" in tongue_shadow_element
+    assert "opacity='0.080'" in tongue_shadow_element
