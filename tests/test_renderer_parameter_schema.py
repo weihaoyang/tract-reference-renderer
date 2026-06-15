@@ -17,6 +17,12 @@ def _path_bbox(svg: str, css_class: str) -> tuple[float, float, float, float]:
     )
 
 
+def _path_d(svg: str, css_class: str) -> str:
+    match = re.search(r"class='" + re.escape(css_class) + r"' d='([^']+)'", svg)
+    assert match is not None
+    return match.group(1)
+
+
 def test_owned_normalized_midpoint_is_neutral_for_all_parameters() -> None:
     result = render_tract_svg(
         [0.5] * 19,
@@ -163,6 +169,8 @@ def test_neutral_svg_uses_centerline_section_as_primary_2d_shape() -> None:
     )
 
     airway_bbox = _path_bbox(result.svg, "tract-airway-lumen")
+    upper_bbox = _path_bbox(result.svg, "tract-upper-boundary")
+    lower_bbox = _path_bbox(result.svg, "tract-lower-boundary")
     upper_element = next(
         part for part in result.svg.split("/>") if "class='tract-upper-boundary'" in part
     )
@@ -171,6 +179,11 @@ def test_neutral_svg_uses_centerline_section_as_primary_2d_shape() -> None:
     assert "data-role='centerline-section-upper'" in upper_element
     assert airway_bbox[2] > airway_bbox[0]
     assert airway_bbox[3] > airway_bbox[1]
+    assert airway_bbox[0] > min(upper_bbox[0], lower_bbox[0])
+    assert airway_bbox[1] > min(upper_bbox[1], lower_bbox[1])
+    airway_path = _path_d(result.svg, "tract-airway-lumen")
+    assert not airway_path.startswith(_path_d(result.svg, "tract-upper-boundary"))
+    assert _path_d(result.svg, "tract-lower-boundary").replace("M ", "L ", 1) not in airway_path
 
 
 def test_neutral_svg_primary_boundaries_use_full_helper_outline() -> None:

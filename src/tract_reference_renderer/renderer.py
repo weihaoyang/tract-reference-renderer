@@ -247,7 +247,7 @@ def _build_airway_display_paths(
     tongue_outline = _without_display_spikes(vocal_tract.tongue_outline.p)
     tongue_line_path = _path_commands(tongue_outline, scale, offset_x, offset_y)
     return AirwayDisplayPaths(
-        lumen=_airway_path(vocal_tract, scale, offset_x, offset_y),
+        lumen=_section_envelope_path(vocal_tract, scale, offset_x, offset_y),
         upper=_path_commands(vocal_tract.upper_outline.p, scale, offset_x, offset_y),
         lower=_path_commands(vocal_tract.lower_outline.p, scale, offset_x, offset_y),
         tongue=tongue_line_path,
