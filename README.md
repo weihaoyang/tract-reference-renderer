@@ -11,7 +11,7 @@ This repository contains GPL research/helper code, including copied or translite
 - exposes a Python API for rendering tract SVG from a 19-parameter vector
 - exposes helper-owned Lab control drag solve requests for interactive 2D fitting workflows
 - exposes `geometry_3d` WebSocket responses with surface meshes and lip paths for product UIs that must not use an internal geometry fallback
-- runs a local WebSocket server on `127.0.0.1:8076`
+- runs a local WebSocket server on `127.0.0.1:8076` by default
 - accepts JSON requests with:
   - `type?: "geometry_3d" | "health"`
   - `request_id: string`
@@ -51,6 +51,16 @@ Windows helper script:
 ```powershell
 .\scripts\start_renderer.ps1 -HostName 127.0.0.1 -Port 8076
 ```
+
+The startup script also writes the resolved WebSocket URL to:
+
+```text
+F:\vocal-app-v3-authoritative\data\tmp\tract-reference-renderer-ws-target.txt
+```
+
+The product runtime can read that file when `DVTS_COACH_REFERENCE_RENDERER_WS_URL`
+is not explicitly set, which avoids hard-binding the workstation to one blocked
+localhost port.
 
 Optional host/port override:
 
