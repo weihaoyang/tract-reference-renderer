@@ -19,6 +19,7 @@ class RenderDiagnostics:
     param_count: int
     neutral_param_count: int
     parameter_space: str
+    primary_boundary_source: str
     upper_outline_points: int
     lower_outline_points: int
     tongue_outline_points: int
@@ -107,11 +108,27 @@ def _iter_outline_points(vocal_tract: VocalTract) -> List[Any]:
 
 
 def _primary_airway_boundaries(vocal_tract: VocalTract) -> tuple[List[Any], List[Any]]:
+    upper: List[Any] = []
+    lower: List[Any] = []
+    for center_point in getattr(vocal_tract, "center_line", []):
+        point = getattr(center_point, "point", None)
+        normal = getattr(center_point, "normal", None)
+        if point is None or normal is None:
+            continue
+        max_v = float(getattr(center_point, "max_v", 0.0))
+        min_v = float(getattr(center_point, "min_v", 0.0))
+        if max_v < min_v:
+            max_v, min_v = min_v, max_v
+        upper.append(type(point)(float(point.x) + float(normal.x) * max_v, float(point.y) + float(normal.y) * max_v))
+        lower.append(type(point)(float(point.x) + float(normal.x) * min_v, float(point.y) + float(normal.y) * min_v))
+    if len(upper) >= 8 and len(lower) >= 8:
+        return _without_display_spikes(upper), _without_display_spikes(lower)
     return list(vocal_tract.upper_outline.p), list(vocal_tract.lower_outline.p)
 
 
 def _build_view_transform(vocal_tract: VocalTract, width_px: int, height_px: int) -> tuple[float, float, float]:
-    points = _iter_outline_points(vocal_tract)
+    upper, lower = _primary_airway_boundaries(vocal_tract)
+    points = [*upper, *lower, *vocal_tract.tongue_outline.p, *vocal_tract.epiglottis_outline.p]
     if not points:
         return 1.0, width_px * 0.5, height_px * 0.5
     min_x = min(float(point.x) for point in points)
@@ -308,6 +325,7 @@ def render_tract_svg(
             if abs(float(value) - float(vocal_tract.params[index].neutral_val)) <= 1.0e-9
         ),
         parameter_space=parameter_space,
+        primary_boundary_source="centerline_profile_boundaries",
         upper_outline_points=len(vocal_tract.upper_outline.p),
         lower_outline_points=len(vocal_tract.lower_outline.p),
         tongue_outline_points=len(vocal_tract.tongue_outline.p),
