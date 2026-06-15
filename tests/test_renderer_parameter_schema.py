@@ -166,6 +166,25 @@ def test_neutral_svg_uses_centerline_section_as_primary_2d_shape() -> None:
     assert airway_bbox[3] > airway_bbox[1]
 
 
+def test_neutral_svg_primary_boundaries_use_full_midsagittal_outline() -> None:
+    result = render_tract_svg(
+        [0.5] * 19,
+        parameter_schema="owned_product_normalized_19d",
+    )
+
+    upper_element = next(
+        part for part in result.svg.split("/>") if "class='tract-upper-boundary'" in part
+    )
+    lower_element = next(
+        part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
+    )
+    upper_line_commands = re.findall(r"[ML] ", upper_element)
+    lower_line_commands = re.findall(r"[ML] ", lower_element)
+
+    assert len(upper_line_commands) == result.diagnostics.upper_outline_points
+    assert len(lower_line_commands) == result.diagnostics.lower_outline_points
+
+
 def test_neutral_svg_does_not_export_tongue_as_default_display_layer() -> None:
     result = render_tract_svg(
         [0.5] * 19,
