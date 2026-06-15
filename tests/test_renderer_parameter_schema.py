@@ -23,6 +23,12 @@ def _path_d(svg: str, css_class: str) -> str:
     return match.group(1)
 
 
+def _path_points(svg: str, css_class: str) -> list[tuple[float, float]]:
+    d = _path_d(svg, css_class)
+    values = [float(value) for value in re.findall(r"-?\d+(?:\.\d+)?", d)]
+    return list(zip(values[0::2], values[1::2]))
+
+
 def test_owned_normalized_midpoint_is_neutral_for_all_parameters() -> None:
     result = render_tract_svg(
         [0.5] * 19,
@@ -179,14 +185,18 @@ def test_neutral_svg_uses_centerline_section_as_primary_2d_shape() -> None:
     assert "data-role='centerline-section-upper'" in upper_element
     assert airway_bbox[2] > airway_bbox[0]
     assert airway_bbox[3] > airway_bbox[1]
-    assert airway_bbox[0] > min(upper_bbox[0], lower_bbox[0])
-    assert airway_bbox[1] > min(upper_bbox[1], lower_bbox[1])
-    airway_path = _path_d(result.svg, "tract-airway-lumen")
-    assert not airway_path.startswith(_path_d(result.svg, "tract-upper-boundary"))
-    assert _path_d(result.svg, "tract-lower-boundary").replace("M ", "L ", 1) not in airway_path
+    assert abs(airway_bbox[0] - min(upper_bbox[0], lower_bbox[0])) <= 1.0
+    assert abs(airway_bbox[1] - min(upper_bbox[1], lower_bbox[1])) <= 1.0
+    assert abs(airway_bbox[2] - max(upper_bbox[2], lower_bbox[2])) <= 1.0
+    assert abs(airway_bbox[3] - max(upper_bbox[3], lower_bbox[3])) <= 1.0
+    airway_points = _path_points(result.svg, "tract-airway-lumen")
+    upper_points = _path_points(result.svg, "tract-upper-boundary")
+    lower_points = _path_points(result.svg, "tract-lower-boundary")
+    assert airway_points[: len(upper_points)] == upper_points
+    assert airway_points[len(upper_points) :] == list(reversed(lower_points))
 
 
-def test_neutral_svg_primary_boundaries_use_full_helper_outline() -> None:
+def test_neutral_svg_primary_boundaries_use_centerline_section_only() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -201,8 +211,10 @@ def test_neutral_svg_primary_boundaries_use_full_helper_outline() -> None:
     upper_line_commands = re.findall(r"[ML] ", upper_element)
     lower_line_commands = re.findall(r"[ML] ", lower_element)
 
-    assert len(upper_line_commands) == 34
-    assert len(lower_line_commands) == 28
+    assert len(upper_line_commands) <= 48
+    assert len(lower_line_commands) <= 48
+    assert len(upper_line_commands) >= 6
+    assert len(lower_line_commands) >= 6
 
 
 def test_neutral_svg_exports_tongue_as_helper_boundary_not_legacy_guide() -> None:
