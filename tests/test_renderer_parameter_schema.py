@@ -105,3 +105,25 @@ def test_neutral_svg_keeps_product_section_readable_inside_square_canvas() -> No
     assert 0.40 <= (airway_bbox[3] - airway_bbox[1]) / result.height_px <= 0.82
     assert tongue_bbox[1] > upper_bbox[1] + 24
     assert tongue_bbox[3] < lower_bbox[3] - 24
+
+
+def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -> None:
+    result = render_tract_svg(
+        [0.5] * 19,
+        parameter_schema="owned_product_normalized_19d",
+    )
+
+    airway_element = next(
+        part for part in result.svg.split("/>") if "class='tract-airway-lumen'" in part
+    )
+    upper_element = next(
+        part for part in result.svg.split("/>") if "class='tract-upper-boundary'" in part
+    )
+    lower_element = next(
+        part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
+    )
+
+    assert "opacity='0.260'" in airway_element
+    assert "filter='url(#soft-shadow)'" not in airway_element
+    assert "stroke-width='4'" in upper_element
+    assert "stroke-width='3.4'" in lower_element
