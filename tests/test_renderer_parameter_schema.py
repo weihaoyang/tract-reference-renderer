@@ -122,11 +122,37 @@ def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -
     lower_element = next(
         part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
     )
+    envelope_element = next(
+        part for part in result.svg.split("/>") if "class='tract-section-envelope'" in part
+    )
 
-    assert "opacity='0.260'" in airway_element
+    assert "opacity='0.320'" in airway_element
     assert "filter='url(#soft-shadow)'" not in airway_element
-    assert "stroke-width='4'" in upper_element
-    assert "stroke-width='3.4'" in lower_element
+    assert "stroke-width='3.2'" in upper_element
+    assert "stroke-width='3'" in lower_element
+    assert "fill='none'" in envelope_element
+    assert "stroke='#334155'" in envelope_element
+    assert "opacity='0.220'" in envelope_element
+
+
+def test_neutral_svg_exposes_complete_section_envelope_from_helper() -> None:
+    result = render_tract_svg(
+        [0.5] * 19,
+        parameter_schema="owned_product_normalized_19d",
+    )
+
+    airway_bbox = _path_bbox(result.svg, "tract-airway-lumen")
+    envelope_bbox = _path_bbox(result.svg, "tract-section-envelope")
+    upper_bbox = _path_bbox(result.svg, "tract-upper-boundary")
+    lower_bbox = _path_bbox(result.svg, "tract-lower-boundary")
+
+    assert "class='tract-section-envelope'" in result.svg
+    assert "data-helper='tract-reference-renderer'" in result.svg
+    assert envelope_bbox == airway_bbox
+    assert envelope_bbox[0] <= upper_bbox[0]
+    assert envelope_bbox[2] >= upper_bbox[2]
+    assert envelope_bbox[1] <= upper_bbox[1]
+    assert envelope_bbox[3] >= lower_bbox[3]
 
 
 def test_neutral_svg_keeps_tongue_as_secondary_guide_not_airway_boundary() -> None:
@@ -166,8 +192,8 @@ def test_tongue_shadow_is_subordinate_to_primary_airway_contours() -> None:
         part for part in result.svg.split("/>") if "class='tract-tongue-boundary'" in part
     )
 
-    assert "stroke-width='4'" in upper_element
-    assert "stroke-width='3.4'" in lower_element
+    assert "stroke-width='3.2'" in upper_element
+    assert "stroke-width='3'" in lower_element
     assert "data-role='secondary-articulator-guide'" in tongue_shadow_element
     assert "stroke-width='0.55'" in tongue_shadow_element
     assert "opacity='0.080'" in tongue_shadow_element
