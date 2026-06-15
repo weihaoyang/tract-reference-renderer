@@ -102,9 +102,9 @@ def test_neutral_svg_keeps_product_section_readable_inside_square_canvas() -> No
         parameter_schema="owned_product_normalized_19d",
     )
 
-    airway_bbox = _path_bbox(result.svg, "tract-airway-lumen")
-    upper_bbox = _path_bbox(result.svg, "tract-upper-boundary")
-    lower_bbox = _path_bbox(result.svg, "tract-lower-boundary")
+    airway_bbox = _path_bbox(result.svg, "product-airway-lumen")
+    upper_bbox = _path_bbox(result.svg, "product-upper-boundary")
+    lower_bbox = _path_bbox(result.svg, "product-lower-boundary")
 
     assert result.width_px == result.height_px == 640
     assert airway_bbox[0] >= 56
@@ -128,18 +128,18 @@ def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -
     )
 
     airway_element = next(
-        part for part in result.svg.split("/>") if "class='tract-airway-lumen'" in part
+        part for part in result.svg.split("/>") if "class='product-airway-lumen'" in part
     )
     upper_element = next(
-        part for part in result.svg.split("/>") if "class='tract-upper-boundary'" in part
+        part for part in result.svg.split("/>") if "class='product-upper-boundary'" in part
     )
     lower_element = next(
-        part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
+        part for part in result.svg.split("/>") if "class='product-lower-boundary'" in part
     )
 
-    assert "opacity='0.780'" in airway_element
+    assert "opacity='0.580'" in airway_element
     assert "filter='url(#soft-shadow)'" in airway_element
-    assert "data-role='centerline-section-airway'" in airway_element
+    assert "data-role='product-2d-airway'" in airway_element
     assert "stroke-width='2.2'" in upper_element
     assert "opacity='0.860'" in upper_element
     assert "stroke-width='2.2'" in lower_element
@@ -155,12 +155,13 @@ def test_neutral_svg_exposes_current_section_without_reference_context() -> None
         parameter_schema="owned_product_normalized_19d",
     )
 
-    airway_bbox = _path_bbox(result.svg, "tract-airway-lumen")
-    upper_bbox = _path_bbox(result.svg, "tract-upper-boundary")
-    lower_bbox = _path_bbox(result.svg, "tract-lower-boundary")
+    airway_bbox = _path_bbox(result.svg, "product-airway-lumen")
+    upper_bbox = _path_bbox(result.svg, "product-upper-boundary")
+    lower_bbox = _path_bbox(result.svg, "product-lower-boundary")
 
     assert "data-helper='tract-reference-renderer'" in result.svg
-    assert "data-role='centerline-section-airway'" in result.svg
+    assert "data-role='product-2d-vocal-tract'" in result.svg
+    assert "data-role='product-2d-airway'" in result.svg
     assert "data-role='midsagittal-outline-context'" not in result.svg
     assert "data-role='vtl-midsagittal-reference'" not in result.svg
     assert "data-role='secondary-articulator-guide'" not in result.svg
@@ -175,50 +176,52 @@ def test_neutral_svg_uses_centerline_section_envelope_as_primary_2d_shape() -> N
         parameter_schema="owned_product_normalized_19d",
     )
 
-    airway_bbox = _path_bbox(result.svg, "tract-airway-lumen")
-    upper_bbox = _path_bbox(result.svg, "tract-upper-boundary")
-    lower_bbox = _path_bbox(result.svg, "tract-lower-boundary")
+    airway_bbox = _path_bbox(result.svg, "product-airway-lumen")
+    upper_bbox = _path_bbox(result.svg, "product-upper-boundary")
+    lower_bbox = _path_bbox(result.svg, "product-lower-boundary")
     upper_element = next(
-        part for part in result.svg.split("/>") if "class='tract-upper-boundary'" in part
+        part for part in result.svg.split("/>") if "class='product-upper-boundary'" in part
     )
 
-    assert "data-role='centerline-section-airway'" in result.svg
-    assert "data-role='centerline-section-upper'" in upper_element
+    assert "data-role='product-2d-airway'" in result.svg
+    assert "data-role='product-2d-upper-boundary'" in upper_element
     assert airway_bbox[2] > airway_bbox[0]
     assert airway_bbox[3] > airway_bbox[1]
     assert abs(airway_bbox[0] - min(upper_bbox[0], lower_bbox[0])) <= 1.0
     assert abs(airway_bbox[1] - min(upper_bbox[1], lower_bbox[1])) <= 1.0
     assert abs(airway_bbox[2] - max(upper_bbox[2], lower_bbox[2])) <= 1.0
     assert abs(airway_bbox[3] - max(upper_bbox[3], lower_bbox[3])) <= 1.0
-    airway_points = _path_points(result.svg, "tract-airway-lumen")
-    upper_points = _path_points(result.svg, "tract-upper-boundary")
-    lower_points = _path_points(result.svg, "tract-lower-boundary")
+    airway_points = _path_points(result.svg, "product-airway-lumen")
+    upper_points = _path_points(result.svg, "product-upper-boundary")
+    lower_points = _path_points(result.svg, "product-lower-boundary")
     assert airway_points[: len(upper_points)] == upper_points
     assert airway_points[len(upper_points) :] == list(reversed(lower_points))
 
 
-def test_neutral_svg_primary_boundaries_use_centerline_section_not_complete_midsagittal_outline() -> None:
+def test_neutral_svg_primary_boundaries_use_complete_product_2d_without_debug_roles() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
     )
 
     upper_element = next(
-        part for part in result.svg.split("/>") if "class='tract-upper-boundary'" in part
+        part for part in result.svg.split("/>") if "class='product-upper-boundary'" in part
     )
     lower_element = next(
-        part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
+        part for part in result.svg.split("/>") if "class='product-lower-boundary'" in part
     )
     upper_line_commands = re.findall(r"[ML] ", upper_element)
     lower_line_commands = re.findall(r"[ML] ", lower_element)
-    upper_points = _path_points(result.svg, "tract-upper-boundary")
-    lower_points = _path_points(result.svg, "tract-lower-boundary")
+    upper_points = _path_points(result.svg, "product-upper-boundary")
+    lower_points = _path_points(result.svg, "product-lower-boundary")
 
-    assert len(upper_line_commands) > 34
-    assert len(lower_line_commands) > 28
-    assert (80.0, 446.0) not in upper_points
-    assert (545.32, 230.3) not in lower_points
+    assert len(upper_line_commands) >= 34
+    assert len(lower_line_commands) >= 28
+    assert (80.0, 446.0) in upper_points
+    assert (545.32, 230.3) in lower_points
     assert lower_points[-1][0] > lower_points[0][0]
+    assert "data-role='helper-tongue-boundary'" not in result.svg
+    assert "class='tract-tongue-boundary'" not in result.svg
 
 
 def test_neutral_svg_exports_airway_section_without_articulator_debug_layers() -> None:
@@ -228,16 +231,32 @@ def test_neutral_svg_exports_airway_section_without_articulator_debug_layers() -
     )
 
     lower_element = next(
-        part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
+        part for part in result.svg.split("/>") if "class='product-lower-boundary'" in part
     )
 
-    assert "data-role='centerline-section-lower'" in lower_element
-    assert "data-coordinate-frame='centerline-section-airway-v1'" in result.svg
+    assert "data-role='product-2d-lower-boundary'" in lower_element
+    assert "data-coordinate-frame='midsagittal-product-2d-v1'" in result.svg
     assert "class='tract-tongue-body'" not in result.svg
     assert "class='tract-tongue-boundary'" not in result.svg
     assert "class='tract-epiglottis'" not in result.svg
     assert "data-role='helper-tongue-boundary'" not in result.svg
     assert "data-role='secondary-articulator-guide'" not in result.svg
+
+
+def test_neutral_svg_exposes_complete_product_2d_from_helper_not_section_only() -> None:
+    result = render_tract_svg(
+        [0.5] * 19,
+        parameter_schema="owned_product_normalized_19d",
+    )
+
+    assert "data-helper='tract-reference-renderer'" in result.svg
+    assert "data-coordinate-frame='midsagittal-product-2d-v1'" in result.svg
+    assert "data-role='product-2d-vocal-tract'" in result.svg
+    assert "data-role='product-2d-airway'" in result.svg
+    assert "data-role='product-2d-tongue'" in result.svg
+    assert "class='product-tongue-outline'" in result.svg
+    assert "data-role='helper-tongue-boundary'" not in result.svg
+    assert "class='tract-tongue-boundary'" not in result.svg
 
 
 def test_default_svg_keeps_primary_airway_contours_clear() -> None:
@@ -247,10 +266,10 @@ def test_default_svg_keeps_primary_airway_contours_clear() -> None:
     )
 
     upper_element = next(
-        part for part in result.svg.split("/>") if "class='tract-upper-boundary'" in part
+        part for part in result.svg.split("/>") if "class='product-upper-boundary'" in part
     )
     lower_element = next(
-        part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
+        part for part in result.svg.split("/>") if "class='product-lower-boundary'" in part
     )
 
     assert "stroke-width='2.2'" in upper_element
