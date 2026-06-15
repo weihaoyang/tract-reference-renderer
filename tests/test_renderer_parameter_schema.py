@@ -168,7 +168,7 @@ def test_neutral_svg_exposes_current_section_without_reference_context() -> None
     assert lower_bbox[3] >= upper_bbox[1]
 
 
-def test_neutral_svg_uses_centerline_section_as_primary_2d_shape() -> None:
+def test_neutral_svg_uses_helper_reference_outline_as_primary_2d_shape() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -196,7 +196,7 @@ def test_neutral_svg_uses_centerline_section_as_primary_2d_shape() -> None:
     assert airway_points[len(upper_points) :] == list(reversed(lower_points))
 
 
-def test_neutral_svg_primary_boundaries_use_centerline_section_only() -> None:
+def test_neutral_svg_primary_boundaries_use_complete_helper_midsagittal_outline() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -210,11 +210,13 @@ def test_neutral_svg_primary_boundaries_use_centerline_section_only() -> None:
     )
     upper_line_commands = re.findall(r"[ML] ", upper_element)
     lower_line_commands = re.findall(r"[ML] ", lower_element)
+    upper_points = _path_points(result.svg, "tract-upper-boundary")
+    lower_points = _path_points(result.svg, "tract-lower-boundary")
 
-    assert len(upper_line_commands) <= 48
-    assert len(lower_line_commands) <= 48
-    assert len(upper_line_commands) >= 6
-    assert len(lower_line_commands) >= 6
+    assert len(upper_line_commands) == 34
+    assert len(lower_line_commands) == 28
+    assert (80.0, 446.0) in upper_points
+    assert lower_points[-1][0] > lower_points[0][0]
 
 
 def test_neutral_svg_exports_tongue_as_helper_boundary_not_legacy_guide() -> None:
