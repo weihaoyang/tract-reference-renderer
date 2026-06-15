@@ -170,7 +170,7 @@ def test_neutral_svg_exposes_current_contour_without_reference_context() -> None
     assert lower_bbox[3] >= upper_bbox[1]
 
 
-def test_neutral_svg_uses_centerline_profiles_as_primary_2d_shape() -> None:
+def test_neutral_svg_uses_anatomical_outlines_as_primary_2d_shape() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
@@ -180,7 +180,7 @@ def test_neutral_svg_uses_centerline_profiles_as_primary_2d_shape() -> None:
     upper_bbox = _path_bbox(result.svg, "product-upper-boundary")
     lower_bbox = _path_bbox(result.svg, "product-lower-boundary")
 
-    assert result.diagnostics.primary_boundary_source == "centerline_profile_boundaries"
+    assert result.diagnostics.primary_boundary_source == "anatomical_outline_boundaries"
     assert "data-role='product-2d-airway'" in result.svg
     assert airway_bbox[2] > airway_bbox[0]
     assert airway_bbox[3] > airway_bbox[1]
@@ -193,8 +193,10 @@ def test_neutral_svg_uses_centerline_profiles_as_primary_2d_shape() -> None:
     lower_points = _path_points(result.svg, "product-lower-boundary")
     assert airway_points[: len(upper_points)] == upper_points
     assert airway_points[len(upper_points) :] == list(reversed(lower_points))
-    assert len(upper_points) >= 64
-    assert len(lower_points) >= 64
+    assert len(upper_points) == result.diagnostics.upper_outline_points
+    assert len(lower_points) == result.diagnostics.lower_outline_points
+    assert len(upper_points) < 64
+    assert len(lower_points) < 64
 
 
 def test_neutral_svg_primary_outlines_use_complete_product_2d_without_debug_roles() -> None:
