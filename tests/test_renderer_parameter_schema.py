@@ -123,17 +123,18 @@ def test_neutral_svg_prioritizes_reference_contours_over_filled_display_mass() -
         part for part in result.svg.split("/>") if "class='tract-lower-boundary'" in part
     )
     envelope_element = next(
-        part for part in result.svg.split("/>") if "class='tract-section-envelope'" in part
+        part for part in result.svg.split("/>") if "class='tract-midsagittal-context'" in part
     )
 
-    assert "opacity='0.620'" in airway_element
+    assert "opacity='0.720'" in airway_element
     assert "filter='url(#soft-shadow)'" in airway_element
-    assert "stroke-width='3.4'" in upper_element
-    assert "stroke-width='3.2'" in lower_element
-    assert "fill='none'" in envelope_element
-    assert "stroke='#64748B'" in envelope_element
+    assert "data-role='centerline-section-airway'" in airway_element
+    assert "stroke-width='3.1'" in upper_element
+    assert "stroke-width='3'" in lower_element
+    assert "fill='#E8F6FB'" in envelope_element
+    assert "stroke='#94A3B8'" in envelope_element
     assert "opacity='0.180'" in envelope_element
-    assert "data-role='centerline-section-reference'" in envelope_element
+    assert "data-role='vtl-midsagittal-reference'" in envelope_element
 
 
 def test_neutral_svg_exposes_complete_section_envelope_from_helper() -> None:
@@ -143,37 +144,38 @@ def test_neutral_svg_exposes_complete_section_envelope_from_helper() -> None:
     )
 
     airway_bbox = _path_bbox(result.svg, "tract-airway-lumen")
-    envelope_bbox = _path_bbox(result.svg, "tract-section-envelope")
+    envelope_bbox = _path_bbox(result.svg, "tract-midsagittal-context")
     upper_bbox = _path_bbox(result.svg, "tract-upper-boundary")
     lower_bbox = _path_bbox(result.svg, "tract-lower-boundary")
 
-    assert "class='tract-section-envelope'" in result.svg
+    assert "class='tract-midsagittal-context'" in result.svg
     assert "data-helper='tract-reference-renderer'" in result.svg
-    assert envelope_bbox[0] >= airway_bbox[0]
-    assert envelope_bbox[2] <= airway_bbox[2]
-    assert envelope_bbox[3] <= airway_bbox[3]
-    assert upper_bbox[0] < envelope_bbox[0]
-    assert lower_bbox[1] > envelope_bbox[1]
-    assert "data-role='centerline-section-reference'" in result.svg
+    assert airway_bbox[0] >= envelope_bbox[0]
+    assert airway_bbox[2] <= envelope_bbox[2]
+    assert airway_bbox[3] <= envelope_bbox[3]
+    assert upper_bbox[0] >= envelope_bbox[0]
+    assert lower_bbox[1] >= envelope_bbox[1]
+    assert "data-role='centerline-section-airway'" in result.svg
+    assert "data-role='vtl-midsagittal-reference'" in result.svg
 
 
-def test_neutral_svg_uses_vtl_midsagittal_contours_as_primary_2d_shape() -> None:
+def test_neutral_svg_uses_centerline_section_as_primary_2d_shape() -> None:
     result = render_tract_svg(
         [0.5] * 19,
         parameter_schema="owned_product_normalized_19d",
     )
 
     airway_bbox = _path_bbox(result.svg, "tract-airway-lumen")
-    envelope_bbox = _path_bbox(result.svg, "tract-section-envelope")
+    envelope_bbox = _path_bbox(result.svg, "tract-midsagittal-context")
     upper_element = next(
         part for part in result.svg.split("/>") if "class='tract-upper-boundary'" in part
     )
 
-    assert "data-role='vtl-midsagittal-airway'" in result.svg
-    assert "M 137.29 553.64 L 149.57 455.78" in upper_element
-    assert airway_bbox[0] < envelope_bbox[0]
-    assert airway_bbox[2] > envelope_bbox[2]
-    assert airway_bbox[3] == envelope_bbox[3]
+    assert "data-role='centerline-section-airway'" in result.svg
+    assert "data-role='centerline-section-upper'" in upper_element
+    assert airway_bbox[0] >= envelope_bbox[0]
+    assert airway_bbox[2] <= envelope_bbox[2]
+    assert airway_bbox[3] <= envelope_bbox[3]
 
 
 def test_neutral_svg_keeps_tongue_as_secondary_guide_not_airway_boundary() -> None:
@@ -191,12 +193,12 @@ def test_neutral_svg_keeps_tongue_as_secondary_guide_not_airway_boundary() -> No
     lower_bbox = _path_bbox(result.svg, "tract-lower-boundary")
     tongue_bbox = _path_bbox(result.svg, "tract-tongue-body")
 
-    assert "M 196.00 553.64 L 171.59 455.78" in lower_element
+    assert "data-role='centerline-section-lower'" in lower_element
     assert lower_bbox[3] > tongue_bbox[3] + 24
     assert "data-role='secondary-articulator-guide'" in tongue_element
     assert "stroke-dasharray='5 9'" in tongue_element
-    assert "stroke-width='1.05'" in tongue_element
-    assert "opacity='0.200'" in tongue_element
+    assert "stroke-width='0.9'" in tongue_element
+    assert "opacity='0.140'" in tongue_element
 
 
 def test_tongue_shadow_is_subordinate_to_primary_airway_contours() -> None:
@@ -215,8 +217,8 @@ def test_tongue_shadow_is_subordinate_to_primary_airway_contours() -> None:
         part for part in result.svg.split("/>") if "class='tract-tongue-boundary'" in part
     )
 
-    assert "stroke-width='3.4'" in upper_element
-    assert "stroke-width='3.2'" in lower_element
+    assert "stroke-width='3.1'" in upper_element
+    assert "stroke-width='3'" in lower_element
     assert "data-role='secondary-articulator-guide'" in tongue_shadow_element
-    assert "stroke-width='0.7'" in tongue_shadow_element
-    assert "opacity='0.110'" in tongue_shadow_element
+    assert "stroke-width='0.55'" in tongue_shadow_element
+    assert "opacity='0.080'" in tongue_shadow_element

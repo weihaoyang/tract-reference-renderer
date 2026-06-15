@@ -42,7 +42,7 @@ class SvgPoint:
 @dataclass(frozen=True)
 class AirwayDisplayPaths:
     lumen: str
-    section_envelope: str
+    midsagittal_context: str
     upper: str
     lower: str
     tongue: str
@@ -214,6 +214,14 @@ def _section_envelope_path(vocal_tract: VocalTract, scale: float, offset_x: floa
     return f"{_path_commands(upper, scale, offset_x, offset_y)} {_path_commands(list(reversed(lower)), scale, offset_x, offset_y).replace('M', 'L', 1)} Z"
 
 
+def _section_boundary_paths(vocal_tract: VocalTract, scale: float, offset_x: float, offset_y: float) -> tuple[str, str]:
+    upper, lower = _paired_airway_boundaries(vocal_tract)
+    return (
+        _path_commands(upper, scale, offset_x, offset_y),
+        _path_commands(lower, scale, offset_x, offset_y),
+    )
+
+
 def _build_airway_display_paths(
     vocal_tract: VocalTract,
     scale: float,
@@ -222,11 +230,12 @@ def _build_airway_display_paths(
 ) -> AirwayDisplayPaths:
     tongue_outline = _without_display_spikes(vocal_tract.tongue_outline.p)
     tongue_line_path = _path_commands(tongue_outline, scale, offset_x, offset_y)
+    section_upper_path, section_lower_path = _section_boundary_paths(vocal_tract, scale, offset_x, offset_y)
     return AirwayDisplayPaths(
-        lumen=_airway_path(vocal_tract, scale, offset_x, offset_y),
-        section_envelope=_section_envelope_path(vocal_tract, scale, offset_x, offset_y),
-        upper=_path_commands(vocal_tract.upper_outline.p, scale, offset_x, offset_y),
-        lower=_path_commands(vocal_tract.lower_outline.p, scale, offset_x, offset_y),
+        lumen=_section_envelope_path(vocal_tract, scale, offset_x, offset_y),
+        midsagittal_context=_airway_path(vocal_tract, scale, offset_x, offset_y),
+        upper=section_upper_path,
+        lower=section_lower_path,
         tongue=tongue_line_path,
         tongue_shadow=tongue_line_path,
         epiglottis=_closed_path(vocal_tract.epiglottis_outline.p, scale, offset_x, offset_y),
@@ -261,8 +270,10 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
     rounded_line = "stroke-linecap='round' stroke-linejoin='round'"
     tongue_guide_line = f"{rounded_line} stroke-dasharray='5 9' data-role='secondary-articulator-guide'"
     tongue_shadow_line = f"{rounded_line} stroke-dasharray='2 10' data-role='secondary-articulator-guide'"
-    airway_style = f"{rounded_join} filter='url(#soft-shadow)' data-role='vtl-midsagittal-airway'"
-    section_style = f"{rounded_join} data-role='centerline-section-reference'"
+    airway_style = f"{rounded_join} filter='url(#soft-shadow)' data-role='centerline-section-airway'"
+    context_style = f"{rounded_join} data-role='vtl-midsagittal-reference'"
+    upper_style = f"{rounded_line} data-role='centerline-section-upper'"
+    lower_style = f"{rounded_line} data-role='centerline-section-lower'"
     return (
         f"<svg xmlns='http://www.w3.org/2000/svg' width='{width_px}' height='{height_px}' "
         f"viewBox='0 0 {width_px} {height_px}' data-helper='tract-reference-renderer' "
@@ -277,13 +288,13 @@ def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
         "</filter>"
         "</defs>"
         f"<rect x='0' y='0' width='{width_px}' height='{height_px}' rx='18' fill='#FBFDFF'/>"
-        f"{_svg_path_element(d=paths.lumen, css_class='tract-airway-lumen', fill='url(#airway-fill)', stroke='#A7D8EF', stroke_width=1.8, opacity=0.62, extra=airway_style)}"
-        f"{_svg_path_element(d=paths.section_envelope, css_class='tract-section-envelope', fill='none', stroke='#64748B', stroke_width=0.95, opacity=0.18, extra=section_style)}"
-        f"{_svg_path_element(d=paths.tongue, css_class='tract-tongue-body', stroke='#2F9D61', stroke_width=1.05, opacity=0.20, extra=tongue_guide_line)}"
-        f"{_svg_path_element(d=paths.epiglottis, css_class='tract-epiglottis', fill='none', stroke='#7C3AED', stroke_width=1.55, opacity=0.66, extra=rounded_join)}"
-        f"{_svg_path_element(d=paths.upper, css_class='tract-upper-boundary', stroke='#1D4ED8', stroke_width=3.4, extra=rounded_line)}"
-        f"{_svg_path_element(d=paths.lower, css_class='tract-lower-boundary', stroke='#BE123C', stroke_width=3.2, extra=rounded_line)}"
-        f"{_svg_path_element(d=paths.tongue_shadow, css_class='tract-tongue-boundary', stroke='#8E2F4A', stroke_width=0.7, opacity=0.11, extra=tongue_shadow_line)}"
+        f"{_svg_path_element(d=paths.midsagittal_context, css_class='tract-midsagittal-context', fill='#E8F6FB', stroke='#94A3B8', stroke_width=0.75, opacity=0.18, extra=context_style)}"
+        f"{_svg_path_element(d=paths.lumen, css_class='tract-airway-lumen', fill='url(#airway-fill)', stroke='#A7D8EF', stroke_width=1.8, opacity=0.72, extra=airway_style)}"
+        f"{_svg_path_element(d=paths.tongue, css_class='tract-tongue-body', stroke='#2F9D61', stroke_width=0.9, opacity=0.14, extra=tongue_guide_line)}"
+        f"{_svg_path_element(d=paths.epiglottis, css_class='tract-epiglottis', fill='none', stroke='#7C3AED', stroke_width=1.1, opacity=0.36, extra=rounded_join)}"
+        f"{_svg_path_element(d=paths.upper, css_class='tract-upper-boundary', stroke='#1D4ED8', stroke_width=3.1, extra=upper_style)}"
+        f"{_svg_path_element(d=paths.lower, css_class='tract-lower-boundary', stroke='#BE123C', stroke_width=3.0, extra=lower_style)}"
+        f"{_svg_path_element(d=paths.tongue_shadow, css_class='tract-tongue-boundary', stroke='#8E2F4A', stroke_width=0.55, opacity=0.08, extra=tongue_shadow_line)}"
         "</svg>"
     )
 
