@@ -108,6 +108,21 @@ def _iter_outline_points(vocal_tract: VocalTract) -> List[Any]:
 
 
 def _primary_airway_boundaries(vocal_tract: VocalTract) -> tuple[List[Any], List[Any]]:
+    upper: List[Any] = []
+    lower: List[Any] = []
+    for center_point in getattr(vocal_tract, "center_line", []):
+        point = getattr(center_point, "point", None)
+        normal = getattr(center_point, "normal", None)
+        if point is None or normal is None:
+            continue
+        max_v = float(getattr(center_point, "max_v", 0.0))
+        min_v = float(getattr(center_point, "min_v", 0.0))
+        if max_v < min_v:
+            max_v, min_v = min_v, max_v
+        upper.append(type(point)(float(point.x) + float(normal.x) * max_v, float(point.y) + float(normal.y) * max_v))
+        lower.append(type(point)(float(point.x) + float(normal.x) * min_v, float(point.y) + float(normal.y) * min_v))
+    if len(upper) >= 8 and len(lower) >= 8:
+        return _thin_display_points(_without_display_spikes(upper)), _thin_display_points(_without_display_spikes(lower))
     return list(vocal_tract.upper_outline.p), list(vocal_tract.lower_outline.p)
 
 
@@ -327,7 +342,7 @@ def render_tract_svg(
             if abs(float(value) - float(vocal_tract.params[index].neutral_val)) <= 1.0e-9
         ),
         parameter_space=parameter_space,
-        primary_boundary_source="anatomical_outline_boundaries",
+        primary_boundary_source="centerline_profile_boundaries",
         upper_outline_points=len(upper_boundary),
         lower_outline_points=len(lower_boundary),
         tongue_outline_points=len(vocal_tract.tongue_outline.p),
