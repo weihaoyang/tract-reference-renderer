@@ -104,6 +104,7 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     render_target = payload.get("render_target", "current")
     if current_tract_params is None and target_tract_params is not None:
         current_tract_params = target_tract_params
+    geometry_mode = "2d"
     try:
         result = render_svg_pair(
             current_tract_params=current_tract_params,
@@ -112,6 +113,8 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
             width_px=int(payload.get("width_px", DEFAULT_WIDTH_PX)),
             height_px=int(payload.get("height_px", DEFAULT_HEIGHT_PX)),
             parameter_schema=str(payload.get("parameter_schema", "") or ""),
+            geometry_mode=geometry_mode,
+            camera_mode=str(payload.get("camera_mode", "") or ""),
         )
     except KeyError as exc:
         return _error_response(request_id, f"missing required field: {exc.args[0]}")

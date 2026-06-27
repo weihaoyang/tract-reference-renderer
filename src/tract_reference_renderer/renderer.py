@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from functools import lru_cache
 from html import escape
 from typing import Any, Dict, List, Optional, Sequence
 
+from .vocal_tract.dynamic_geometry import calc_surfaces
 from .vocal_tract.geometry import VocalTract
 from .vocal_tract.params import ParamIndex
 
@@ -16,6 +18,8 @@ _SVG_PADDING_Y_PX = 56.0
 @dataclass
 class RenderDiagnostics:
     render_target: str
+    camera_mode: str
+    view_scale: float
     param_count: int
     neutral_param_count: int
     parameter_space: str
@@ -127,7 +131,16 @@ def _primary_airway_boundaries(vocal_tract: VocalTract) -> tuple[List[Any], List
 
 
 def _build_view_transform(vocal_tract: VocalTract, width_px: int, height_px: int) -> tuple[float, float, float]:
-    upper, lower = _primary_airway_boundaries(vocal_tract)
+    return _build_view_transform_from_points(_primary_airway_boundaries(vocal_tract), vocal_tract, width_px, height_px)
+
+
+def _build_view_transform_from_points(
+    primary_boundaries: tuple[List[Any], List[Any]],
+    vocal_tract: VocalTract,
+    width_px: int,
+    height_px: int,
+) -> tuple[float, float, float]:
+    upper, lower = primary_boundaries
     points = [*upper, *lower, *vocal_tract.tongue_outline.p, *vocal_tract.epiglottis_outline.p]
     if not points:
         return 1.0, width_px * 0.5, height_px * 0.5
@@ -143,6 +156,14 @@ def _build_view_transform(vocal_tract: VocalTract, width_px: int, height_px: int
     offset_x = (float(width_px) - span_x * scale) * 0.5 - min_x * scale
     offset_y = (float(height_px) - span_y * scale) * 0.5 + max_y * scale
     return scale, offset_x, offset_y
+
+
+@lru_cache(maxsize=16)
+def _neutral_view_transform(width_px: int, height_px: int) -> tuple[float, float, float]:
+    vocal_tract = VocalTract()
+    neutral_vector = neutral_param_vector()
+    _apply_params(vocal_tract, neutral_vector, "vtl_physical_19d", geometry_mode="2d")
+    return _build_view_transform_from_points(_primary_airway_boundaries(vocal_tract), vocal_tract, width_px, height_px)
 
 
 def _path_commands(points: Sequence[Any], scale: float, offset_x: float, offset_y: float) -> str:
@@ -270,6 +291,17 @@ def _svg_path_element(
 
 def _build_svg(vocal_tract: VocalTract, width_px: int, height_px: int) -> str:
     scale, offset_x, offset_y = _build_view_transform(vocal_tract, width_px, height_px)
+    return _build_svg_with_transform(vocal_tract, width_px, height_px, scale, offset_x, offset_y)
+
+
+def _build_svg_with_transform(
+    vocal_tract: VocalTract,
+    width_px: int,
+    height_px: int,
+    scale: float,
+    offset_x: float,
+    offset_y: float,
+) -> str:
     paths = _build_airway_display_paths(vocal_tract, scale, offset_x, offset_y)
     rounded_join = "stroke-linejoin='round'"
     rounded_line = "stroke-linecap='round' stroke-linejoin='round'"
@@ -305,6 +337,7 @@ def _apply_params(
     vocal_tract: VocalTract,
     vector: Sequence[float],
     parameter_schema: str | None = None,
+    geometry_mode: str = "full",
 ) -> tuple[str, List[float]]:
     resolved_vector, parameter_space = _resolve_parameter_space(vocal_tract, vector, parameter_schema)
     for index, value in enumerate(vector):
@@ -312,13 +345,33 @@ def _apply_params(
         bounded = min(max(float(resolved_vector[index]), float(param.min_val)), float(param.max_val))
         param.value = bounded
         param.limited_value = bounded
-    vocal_tract.calculate_all()
+    normalized_mode = str(geometry_mode or "full").strip().lower()
+    if normalized_mode == "2d":
+        calc_surfaces(vocal_tract)
+        vocal_tract.center_line = []
+        vocal_tract.center_line_points = []
+        vocal_tract.center_line_normals = []
+        vocal_tract.rough_center_line = []
+        vocal_tract.cross_sections = []
+        vocal_tract.center_line_length = 0.0
+    else:
+        vocal_tract.calculate_all()
     return parameter_space, resolved_vector
 
 
 def neutral_param_vector() -> List[float]:
     vocal_tract = VocalTract()
     return [float(param.neutral_val) for param in vocal_tract.params]
+
+
+_CACHED_2D_VOCAL_TRACT: VocalTract | None = None
+
+
+def _get_cached_2d_vocal_tract() -> VocalTract:
+    global _CACHED_2D_VOCAL_TRACT
+    if _CACHED_2D_VOCAL_TRACT is None:
+        _CACHED_2D_VOCAL_TRACT = VocalTract()
+    return _CACHED_2D_VOCAL_TRACT
 
 
 def render_tract_svg(
@@ -328,13 +381,27 @@ def render_tract_svg(
     height_px: int = DEFAULT_HEIGHT_PX,
     render_target: str = "current",
     parameter_schema: str | None = None,
+    geometry_mode: str = "full",
+    camera_mode: str | None = None,
 ) -> RenderResult:
     vector = _coerce_param_vector(tract_params)
-    vocal_tract = VocalTract()
-    parameter_space, resolved_vector = _apply_params(vocal_tract, vector, parameter_schema)
+    normalized_mode = str(geometry_mode or "full").strip().lower()
+    vocal_tract = _get_cached_2d_vocal_tract() if normalized_mode == "2d" else VocalTract()
+    parameter_space, resolved_vector = _apply_params(vocal_tract, vector, parameter_schema, geometry_mode=normalized_mode)
     upper_boundary, lower_boundary = _primary_airway_boundaries(vocal_tract)
+    normalized_camera_mode = str(camera_mode or "auto").strip().lower()
+    if normalized_camera_mode in {"neutral", "neutral_locked", "fixed", "fixed_camera"}:
+        scale, offset_x, offset_y = _neutral_view_transform(width_px, height_px)
+        svg = _build_svg_with_transform(vocal_tract, width_px, height_px, scale, offset_x, offset_y)
+        camera_label = "neutral_locked"
+    else:
+        scale, offset_x, offset_y = _build_view_transform(vocal_tract, width_px, height_px)
+        svg = _build_svg_with_transform(vocal_tract, width_px, height_px, scale, offset_x, offset_y)
+        camera_label = "auto_fit"
     diagnostics = RenderDiagnostics(
         render_target=render_target,
+        camera_mode=camera_label,
+        view_scale=float(scale),
         param_count=len(vector),
         neutral_param_count=sum(
             1
@@ -342,14 +409,14 @@ def render_tract_svg(
             if abs(float(value) - float(vocal_tract.params[index].neutral_val)) <= 1.0e-9
         ),
         parameter_space=parameter_space,
-        primary_boundary_source="centerline_profile_boundaries",
+        primary_boundary_source="centerline_profile_boundaries" if normalized_mode != "2d" else "outline_fallback_2d_only",
         upper_outline_points=len(upper_boundary),
         lower_outline_points=len(lower_boundary),
         tongue_outline_points=len(vocal_tract.tongue_outline.p),
         epiglottis_outline_points=len(vocal_tract.epiglottis_outline.p),
     )
     return RenderResult(
-        svg=_build_svg(vocal_tract, width_px, height_px),
+        svg=svg,
         width_px=width_px,
         height_px=height_px,
         diagnostics=diagnostics,
@@ -364,6 +431,8 @@ def render_svg_pair(
     width_px: int = DEFAULT_WIDTH_PX,
     height_px: int = DEFAULT_HEIGHT_PX,
     parameter_schema: str | None = None,
+    geometry_mode: str = "full",
+    camera_mode: str | None = None,
 ) -> Dict[str, Any]:
     if render_target not in {"current", "target", "both"}:
         raise ValueError("render_target must be one of: current, target, both")
@@ -376,6 +445,8 @@ def render_svg_pair(
             height_px=height_px,
             render_target="current",
             parameter_schema=parameter_schema,
+            geometry_mode=geometry_mode,
+            camera_mode=camera_mode,
         )
     if render_target in {"target", "both"}:
         if target_tract_params is None:
@@ -386,6 +457,8 @@ def render_svg_pair(
             height_px=height_px,
             render_target="target",
             parameter_schema=parameter_schema,
+            geometry_mode=geometry_mode,
+            camera_mode=camera_mode,
         )
     diagnostics: Dict[str, Any] = {"render_target": render_target}
     if current_result is not None:
