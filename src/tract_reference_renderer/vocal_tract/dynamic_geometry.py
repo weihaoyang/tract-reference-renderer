@@ -14,6 +14,8 @@
 from __future__ import annotations
 
 import math
+import numpy as np
+from . import collision_kernels
 from typing import TYPE_CHECKING, Iterable, List, Optional, Sequence, Tuple
 
 from ..types import Articulator
@@ -903,7 +905,30 @@ def _build_lips_geometry(vt: "VocalTract") -> None:
     _calc_radiation(vt, corner)
 
 
-def _build_tongue_geometry(vt: "VocalTract") -> None:
+class _TongueConstructionStrip(LineStrip2D):
+    """Defer arc lengths during local construction, calculate before reading.
+
+    Intersection and control-point queries use coordinates directly. Rebuilding
+    normalized arc lengths after every append was quadratic in each border.
+    """
+    def _calculate_params(self):
+        self._params_dirty = True
+
+    def _ensure_params(self):
+        if getattr(self, '_params_dirty', False):
+            super()._calculate_params()
+            self._params_dirty = False
+
+    def get_point(self, t):
+        self._ensure_params()
+        return super().get_point(t)
+
+    def get_curve_param(self, index):
+        self._ensure_params()
+        return super().get_curve_param(index)
+
+
+def _build_tongue_geometry(vt: "VocalTract", *, midsagittal_only: bool = False) -> None:
     tongue_surface = vt.surfaces_list[params.SurfaceIndex.TONGUE]
     lower_cover = vt.surfaces_list[params.SurfaceIndex.LOWER_COVER]
     if tongue_surface is None or lower_cover is None:
@@ -934,7 +959,7 @@ def _build_tongue_geometry(vt: "VocalTract") -> None:
         ).to_point2d()
         upper_anchor = Point2D(q0_anchor.x, q1_anchor.y - (q1_anchor.x - q0_anchor.x))
 
-        upper_border = LineStrip2D()
+        upper_border = (_TongueConstructionStrip if collision_kernels.AVAILABLE else LineStrip2D)()
         upper_border.reset(0)
         for rib_idx in range(params.NUM_LARYNX_RIBS, params.NUM_UPPER_COVER_RIBS):
             upper_border.add_point(upper_cover.get_vertex(rib_idx, params.NUM_UPPER_COVER_POINTS - 1).to_point2d())
@@ -953,7 +978,7 @@ def _build_tongue_geometry(vt: "VocalTract") -> None:
                 border_point.x = upper_tail.x
             upper_border.set_point(idx, border_point)
 
-        lower_border_tt = LineStrip2D()
+        lower_border_tt = (_TongueConstructionStrip if collision_kernels.AVAILABLE else LineStrip2D)()
         lower_border_tt.reset(1)
         for rib_idx in range(params.NUM_LARYNX_RIBS - 1, params.NUM_LOWER_COVER_RIBS):
             lower_border_tt.add_point(lower_cover.get_vertex(rib_idx, params.NUM_LOWER_COVER_POINTS - 1).to_point2d())
@@ -968,7 +993,7 @@ def _build_tongue_geometry(vt: "VocalTract") -> None:
         lower_tt_shift.x -= 10.0
         lower_border_tt.set_point(0, lower_tt_shift)
 
-        lower_border_tb = LineStrip2D()
+        lower_border_tb = (_TongueConstructionStrip if collision_kernels.AVAILABLE else LineStrip2D)()
         lower_border_tb.reset(1)
         p0 = lower_cover.get_vertex(params.NUM_LARYNX_RIBS - 1, params.NUM_LOWER_COVER_POINTS - 1).to_point2d()
         p2 = lower_cover.get_vertex(params.NUM_LOWER_COVER_RIBS - 1, params.NUM_LOWER_COVER_POINTS - 1).to_point2d()
@@ -1106,7 +1131,7 @@ def _build_tongue_geometry(vt: "VocalTract") -> None:
     blade_end = Point3D(c1.x + r1 * math.cos(alpha2), c1.y + r1 * math.sin(alpha2), 0.0)
     blade_curve.set_points([blade_start, blade_mid, blade_end], weights)
 
-    target_curve = LineStrip2D()
+    target_curve = (_TongueConstructionStrip if collision_kernels.AVAILABLE else LineStrip2D)()
     target_curve.reset(0)
     tongue_side_index = [0] * 5
     tongue_side_index[0] = 0
@@ -1147,9 +1172,9 @@ def _build_tongue_geometry(vt: "VocalTract") -> None:
     if tongue_side_elevation_cm[4] > 0.0:
         tongue_side_elevation_cm[4] = 0.0
 
-    left_side_height = LineStrip2D()
+    left_side_height = (_TongueConstructionStrip if collision_kernels.AVAILABLE else LineStrip2D)()
     left_side_height.reset(0)
-    right_side_height = LineStrip2D()
+    right_side_height = (_TongueConstructionStrip if collision_kernels.AVAILABLE else LineStrip2D)()
     right_side_height.reset(0)
     for i in range(5):
         t = target_curve.get_curve_param(tongue_side_index[i])
@@ -1202,7 +1227,7 @@ def _build_tongue_geometry(vt: "VocalTract") -> None:
         tongue_ribs[rib_idx].right_side_height = float(rib_right_height[rib_idx])
         tongue_ribs[rib_idx].normal = Point2D(rib_normals[rib_idx].x, rib_normals[rib_idx].y)
 
-    lower_boundary = LineStrip2D()
+    lower_boundary = (_TongueConstructionStrip if collision_kernels.AVAILABLE else LineStrip2D)()
     lower_boundary.reset(0)
     boundary_start = lower_cover.get_vertex(
         params.NUM_LARYNX_RIBS + params.NUM_THROAT_RIBS,
@@ -1294,6 +1319,19 @@ def _build_tongue_geometry(vt: "VocalTract") -> None:
         tongue_ribs[rib_idx].left_side_height = 0.0
         tongue_ribs[rib_idx].right_side_height = 0.0
 
+    if midsagittal_only:
+        # The product SVG consumes only the midsagittal tongue contour.  The
+        # remaining full-VTL path clips and smooths lateral (z-axis) tongue
+        # widths against 3-D cross profiles before writing an 11-point mesh;
+        # that work does not change the parameter-limited midsagittal rib
+        # centres above and accounts for almost all render time.  Export the
+        # exact VTL rib-centre contour directly for the 2-D contract while the
+        # full geometry route retains the original collision/mesh calculation.
+        vt.tongue_outline.set_points(
+            [Point2D(rib.point.x, rib.point.y) for rib in tongue_ribs]
+        )
+        return
+
     if tongue_surface.num_points != 11 or lower_cover.num_points != 5:
         raise RuntimeError("[领域错误]: calcTongueRibs - 网格点数量与运行时预期不一致")
 
@@ -1315,158 +1353,175 @@ def _build_tongue_geometry(vt: "VocalTract") -> None:
     tongue_ribs[0].min_x = tongue_surface.get_vertex(0, 0).z
     tongue_ribs[0].max_x = tongue_surface.get_vertex(0, tongue_surface.num_points - 1).z
 
-    invalid = params.INVALID_PROFILE_SAMPLE
-    standard_half_width = 1.75
-    min_half_width = 0.75
-    min_half_width_samples = int(min_half_width / params.PROFILE_SAMPLE_LENGTH)
-    half_profile = params.NUM_PROFILE_SAMPLES // 2
-    a2_left = [0.0] * num_tongue_ribs
-    a3_left = [0.0] * num_tongue_ribs
-    a2_right = [0.0] * num_tongue_ribs
-    a3_right = [0.0] * num_tongue_ribs
-    upper_profiles = [[invalid for _ in range(params.NUM_PROFILE_SAMPLES)] for _ in range(num_tongue_ribs)]
-    lower_profiles = [[invalid for _ in range(params.NUM_PROFILE_SAMPLES)] for _ in range(num_tongue_ribs)]
+    if collision_kernels.AVAILABLE:
+        ribs=np.asarray([(r.point.x,r.point.y,r.normal.x,r.normal.y,r.left_side_height,r.right_side_height,r.min_x,r.max_x) for r in tongue_ribs],dtype=np.float64)
+        cuts=_get_cross_profile_cuts_many(vt,[r.point for r in tongue_ribs[1:]],[r.normal for r in tongue_ribs[1:]],False)
+        profiles=[collision_kernels.collision_profile(c,float(r.normal.x),float(r.normal.y)) for r,c in zip(tongue_ribs[1:],cuts)]
+        upper=np.zeros((num_tongue_ribs,params.NUM_PROFILE_SAMPLES));lower=upper.copy()
+        for i,(u,l,_) in enumerate(profiles,1):upper[i],lower[i]=u,l
+        mesh=collision_kernels.build_tongue_mesh(ribs,upper,lower,params.NUM_TONGUE_POINTS)
+        for i in range(1,num_tongue_ribs):
+            for j in range(params.NUM_TONGUE_POINTS):
+                tongue_surface.set_vertex(i,j,Point3D(float(mesh[i,j,0]),float(mesh[i,j,1]),float(mesh[i,j,2])))
+    else:
+        invalid = params.INVALID_PROFILE_SAMPLE
+        standard_half_width = 1.75
+        min_half_width = 0.75
+        min_half_width_samples = int(min_half_width / params.PROFILE_SAMPLE_LENGTH)
+        half_profile = params.NUM_PROFILE_SAMPLES // 2
+        a2_left = [0.0] * num_tongue_ribs
+        a3_left = [0.0] * num_tongue_ribs
+        a2_right = [0.0] * num_tongue_ribs
+        a3_right = [0.0] * num_tongue_ribs
+        upper_profiles = [[invalid for _ in range(params.NUM_PROFILE_SAMPLES)] for _ in range(num_tongue_ribs)]
+        lower_profiles = [[invalid for _ in range(params.NUM_PROFILE_SAMPLES)] for _ in range(num_tongue_ribs)]
 
-    for rib_idx in range(1, num_tongue_ribs):
-        tongue_ribs[rib_idx].left = Point2D(-standard_half_width, tongue_ribs[rib_idx].left_side_height)
-        tongue_ribs[rib_idx].right = Point2D(standard_half_width, tongue_ribs[rib_idx].right_side_height)
-        upper_profile, lower_profile, _ = get_cross_profiles(
-            vt,
-            tongue_ribs[rib_idx].point,
-            tongue_ribs[rib_idx].normal,
-            consider_tongue=False,
+        collision_cuts = _get_cross_profile_cuts_many(
+            vt, [rib.point for rib in tongue_ribs[1:]],
+            [rib.normal for rib in tongue_ribs[1:]], consider_tongue=False,
         )
-        upper_profiles[rib_idx] = upper_profile
-        lower_profiles[rib_idx] = lower_profile
+        for rib_idx in range(1, num_tongue_ribs):
+            tongue_ribs[rib_idx].left = Point2D(-standard_half_width, tongue_ribs[rib_idx].left_side_height)
+            tongue_ribs[rib_idx].right = Point2D(standard_half_width, tongue_ribs[rib_idx].right_side_height)
+            upper_profile, lower_profile, _ = get_cross_profiles(
+                vt,
+                tongue_ribs[rib_idx].point,
+                tongue_ribs[rib_idx].normal,
+                consider_tongue=False,
+                _cuts=collision_cuts[rib_idx - 1],
+            )
+            upper_profiles[rib_idx] = upper_profile
+            lower_profiles[rib_idx] = lower_profile
 
-        left_edge = tongue_ribs[rib_idx].left
-        a2_left[rib_idx] = 3.0 * left_edge.y / max(left_edge.x * left_edge.x, 1.0e-9)
-        a3_left[rib_idx] = -2.0 * left_edge.y / max(left_edge.x * left_edge.x * left_edge.x, 1.0e-9)
-        tongue_ribs[rib_idx].min_x = -min_half_width
-        last_inside = False
-        for sample_idx in range(0, half_profile - min_half_width_samples):
-            x_value = -0.5 * params.PROFILE_LENGTH + float(sample_idx) * params.PROFILE_SAMPLE_LENGTH
-            is_inside = False
-            if (
-                upper_profile[sample_idx] != invalid
-                and lower_profile[sample_idx] != invalid
-                and x_value >= left_edge.x
-            ):
-                y_value = a2_left[rib_idx] * x_value * x_value + a3_left[rib_idx] * x_value * x_value * x_value
-                if lower_profile[sample_idx] <= y_value <= upper_profile[sample_idx]:
-                    is_inside = True
-            if (not last_inside) and is_inside:
-                tongue_ribs[rib_idx].min_x = x_value
-            last_inside = is_inside
-
-        right_edge = tongue_ribs[rib_idx].right
-        a2_right[rib_idx] = 3.0 * right_edge.y / max(right_edge.x * right_edge.x, 1.0e-9)
-        a3_right[rib_idx] = -2.0 * right_edge.y / max(right_edge.x * right_edge.x * right_edge.x, 1.0e-9)
-        tongue_ribs[rib_idx].max_x = min_half_width
-        last_inside = False
-        for sample_idx in range(params.NUM_PROFILE_SAMPLES - 1, half_profile + min_half_width_samples, -1):
-            x_value = float(sample_idx) * params.PROFILE_SAMPLE_LENGTH - 0.5 * params.PROFILE_LENGTH
-            is_inside = False
-            if (
-                upper_profile[sample_idx] != invalid
-                and lower_profile[sample_idx] != invalid
-                and x_value <= right_edge.x
-            ):
-                y_value = a2_right[rib_idx] * x_value * x_value + a3_right[rib_idx] * x_value * x_value * x_value
-                if lower_profile[sample_idx] <= y_value <= upper_profile[sample_idx]:
-                    is_inside = True
-            if (not last_inside) and is_inside:
-                tongue_ribs[rib_idx].max_x = x_value
-            last_inside = is_inside
-
-        if tongue_ribs[rib_idx].max_x < min_half_width:
-            tongue_ribs[rib_idx].max_x = min_half_width
-        if tongue_ribs[rib_idx].min_x > -min_half_width:
+            left_edge = tongue_ribs[rib_idx].left
+            a2_left[rib_idx] = 3.0 * left_edge.y / max(left_edge.x * left_edge.x, 1.0e-9)
+            a3_left[rib_idx] = -2.0 * left_edge.y / max(left_edge.x * left_edge.x * left_edge.x, 1.0e-9)
             tongue_ribs[rib_idx].min_x = -min_half_width
-
-    lowpass_coeff = 0.5
-    for rib_idx in range(1, num_tongue_ribs):
-        z_value = tongue_ribs[rib_idx - 1].max_x + lowpass_coeff * (
-            tongue_ribs[rib_idx].max_x - tongue_ribs[rib_idx - 1].max_x
-        )
-        if z_value <= tongue_ribs[rib_idx].max_x:
-            tongue_ribs[rib_idx].max_x = z_value
-
-        z_value = tongue_ribs[rib_idx - 1].min_x + lowpass_coeff * (
-            tongue_ribs[rib_idx].min_x - tongue_ribs[rib_idx - 1].min_x
-        )
-        if z_value >= tongue_ribs[rib_idx].min_x:
-            tongue_ribs[rib_idx].min_x = z_value
-
-    for rib_idx in range(num_tongue_ribs - 2, -1, -1):
-        z_value = tongue_ribs[rib_idx + 1].max_x + lowpass_coeff * (
-            tongue_ribs[rib_idx].max_x - tongue_ribs[rib_idx + 1].max_x
-        )
-        if z_value <= tongue_ribs[rib_idx].max_x:
-            tongue_ribs[rib_idx].max_x = z_value
-
-        z_value = tongue_ribs[rib_idx + 1].min_x + lowpass_coeff * (
-            tongue_ribs[rib_idx].min_x - tongue_ribs[rib_idx + 1].min_x
-        )
-        if z_value >= tongue_ribs[rib_idx].min_x:
-            tongue_ribs[rib_idx].min_x = z_value
-
-    safety_margin_cm = 0.02
-    for rib_idx in range(1, num_tongue_ribs):
-        for point_idx in range(params.NUM_TONGUE_POINTS):
-            z_value = tongue_ribs[rib_idx].min_x + (
-                (tongue_ribs[rib_idx].max_x - tongue_ribs[rib_idx].min_x)
-                * float(point_idx)
-                / float(params.NUM_TONGUE_POINTS - 1)
-            )
-            if point_idx < params.NUM_TONGUE_POINTS // 2:
-                offset_t = a2_left[rib_idx] * z_value * z_value + a3_left[rib_idx] * z_value * z_value * z_value
-            else:
-                offset_t = a2_right[rib_idx] * z_value * z_value + a3_right[rib_idx] * z_value * z_value * z_value
-
-            sample_index = int((z_value + 0.5 * params.PROFILE_LENGTH) / params.PROFILE_SAMPLE_LENGTH)
-            ratio = (
-                z_value
-                + 0.5 * params.PROFILE_LENGTH
-                - float(sample_index) * params.PROFILE_SAMPLE_LENGTH
-            ) / params.PROFILE_SAMPLE_LENGTH
-            if sample_index < 0:
-                sample_index = 0
-                ratio = 0.0
-            if sample_index > params.NUM_PROFILE_SAMPLES - 2:
-                sample_index = params.NUM_PROFILE_SAMPLES - 2
-                ratio = 1.0
-
-            if (
-                upper_profiles[rib_idx][sample_index] != invalid
-                and upper_profiles[rib_idx][sample_index + 1] != invalid
-            ):
-                y_upper = upper_profiles[rib_idx][sample_index] + ratio * (
-                    upper_profiles[rib_idx][sample_index + 1] - upper_profiles[rib_idx][sample_index]
-                ) - safety_margin_cm
-                if offset_t > y_upper:
-                    offset_t = y_upper
-
-            if rib_idx < num_tongue_ribs - 1:
+            last_inside = False
+            for sample_idx in range(0, half_profile - min_half_width_samples):
+                x_value = -0.5 * params.PROFILE_LENGTH + float(sample_idx) * params.PROFILE_SAMPLE_LENGTH
+                is_inside = False
                 if (
-                    lower_profiles[rib_idx][sample_index] != invalid
-                    and lower_profiles[rib_idx][sample_index + 1] != invalid
+                    upper_profile[sample_idx] != invalid
+                    and lower_profile[sample_idx] != invalid
+                    and x_value >= left_edge.x
                 ):
-                    y_lower = lower_profiles[rib_idx][sample_index] + ratio * (
-                        lower_profiles[rib_idx][sample_index + 1] - lower_profiles[rib_idx][sample_index]
-                    ) + safety_margin_cm
-                    if offset_t < y_lower:
-                        offset_t = y_lower
+                    y_value = a2_left[rib_idx] * x_value * x_value + a3_left[rib_idx] * x_value * x_value * x_value
+                    if lower_profile[sample_idx] <= y_value <= upper_profile[sample_idx]:
+                        is_inside = True
+                if (not last_inside) and is_inside:
+                    tongue_ribs[rib_idx].min_x = x_value
+                last_inside = is_inside
 
-            tongue_surface.set_vertex(
-                rib_idx,
-                point_idx,
-                Point3D(
-                    tongue_ribs[rib_idx].point.x + tongue_ribs[rib_idx].normal.x * offset_t,
-                    tongue_ribs[rib_idx].point.y + tongue_ribs[rib_idx].normal.y * offset_t,
-                    z_value,
-                ),
+            right_edge = tongue_ribs[rib_idx].right
+            a2_right[rib_idx] = 3.0 * right_edge.y / max(right_edge.x * right_edge.x, 1.0e-9)
+            a3_right[rib_idx] = -2.0 * right_edge.y / max(right_edge.x * right_edge.x * right_edge.x, 1.0e-9)
+            tongue_ribs[rib_idx].max_x = min_half_width
+            last_inside = False
+            for sample_idx in range(params.NUM_PROFILE_SAMPLES - 1, half_profile + min_half_width_samples, -1):
+                x_value = float(sample_idx) * params.PROFILE_SAMPLE_LENGTH - 0.5 * params.PROFILE_LENGTH
+                is_inside = False
+                if (
+                    upper_profile[sample_idx] != invalid
+                    and lower_profile[sample_idx] != invalid
+                    and x_value <= right_edge.x
+                ):
+                    y_value = a2_right[rib_idx] * x_value * x_value + a3_right[rib_idx] * x_value * x_value * x_value
+                    if lower_profile[sample_idx] <= y_value <= upper_profile[sample_idx]:
+                        is_inside = True
+                if (not last_inside) and is_inside:
+                    tongue_ribs[rib_idx].max_x = x_value
+                last_inside = is_inside
+
+            if tongue_ribs[rib_idx].max_x < min_half_width:
+                tongue_ribs[rib_idx].max_x = min_half_width
+            if tongue_ribs[rib_idx].min_x > -min_half_width:
+                tongue_ribs[rib_idx].min_x = -min_half_width
+
+        lowpass_coeff = 0.5
+        for rib_idx in range(1, num_tongue_ribs):
+            z_value = tongue_ribs[rib_idx - 1].max_x + lowpass_coeff * (
+                tongue_ribs[rib_idx].max_x - tongue_ribs[rib_idx - 1].max_x
             )
+            if z_value <= tongue_ribs[rib_idx].max_x:
+                tongue_ribs[rib_idx].max_x = z_value
+
+            z_value = tongue_ribs[rib_idx - 1].min_x + lowpass_coeff * (
+                tongue_ribs[rib_idx].min_x - tongue_ribs[rib_idx - 1].min_x
+            )
+            if z_value >= tongue_ribs[rib_idx].min_x:
+                tongue_ribs[rib_idx].min_x = z_value
+
+        for rib_idx in range(num_tongue_ribs - 2, -1, -1):
+            z_value = tongue_ribs[rib_idx + 1].max_x + lowpass_coeff * (
+                tongue_ribs[rib_idx].max_x - tongue_ribs[rib_idx + 1].max_x
+            )
+            if z_value <= tongue_ribs[rib_idx].max_x:
+                tongue_ribs[rib_idx].max_x = z_value
+
+            z_value = tongue_ribs[rib_idx + 1].min_x + lowpass_coeff * (
+                tongue_ribs[rib_idx].min_x - tongue_ribs[rib_idx + 1].min_x
+            )
+            if z_value >= tongue_ribs[rib_idx].min_x:
+                tongue_ribs[rib_idx].min_x = z_value
+
+        safety_margin_cm = 0.02
+        for rib_idx in range(1, num_tongue_ribs):
+            for point_idx in range(params.NUM_TONGUE_POINTS):
+                z_value = tongue_ribs[rib_idx].min_x + (
+                    (tongue_ribs[rib_idx].max_x - tongue_ribs[rib_idx].min_x)
+                    * float(point_idx)
+                    / float(params.NUM_TONGUE_POINTS - 1)
+                )
+                if point_idx < params.NUM_TONGUE_POINTS // 2:
+                    offset_t = a2_left[rib_idx] * z_value * z_value + a3_left[rib_idx] * z_value * z_value * z_value
+                else:
+                    offset_t = a2_right[rib_idx] * z_value * z_value + a3_right[rib_idx] * z_value * z_value * z_value
+
+                sample_index = int((z_value + 0.5 * params.PROFILE_LENGTH) / params.PROFILE_SAMPLE_LENGTH)
+                ratio = (
+                    z_value
+                    + 0.5 * params.PROFILE_LENGTH
+                    - float(sample_index) * params.PROFILE_SAMPLE_LENGTH
+                ) / params.PROFILE_SAMPLE_LENGTH
+                if sample_index < 0:
+                    sample_index = 0
+                    ratio = 0.0
+                if sample_index > params.NUM_PROFILE_SAMPLES - 2:
+                    sample_index = params.NUM_PROFILE_SAMPLES - 2
+                    ratio = 1.0
+
+                if (
+                    upper_profiles[rib_idx][sample_index] != invalid
+                    and upper_profiles[rib_idx][sample_index + 1] != invalid
+                ):
+                    y_upper = upper_profiles[rib_idx][sample_index] + ratio * (
+                        upper_profiles[rib_idx][sample_index + 1] - upper_profiles[rib_idx][sample_index]
+                    ) - safety_margin_cm
+                    if offset_t > y_upper:
+                        offset_t = y_upper
+
+                if rib_idx < num_tongue_ribs - 1:
+                    if (
+                        lower_profiles[rib_idx][sample_index] != invalid
+                        and lower_profiles[rib_idx][sample_index + 1] != invalid
+                    ):
+                        y_lower = lower_profiles[rib_idx][sample_index] + ratio * (
+                            lower_profiles[rib_idx][sample_index + 1] - lower_profiles[rib_idx][sample_index]
+                        ) + safety_margin_cm
+                        if offset_t < y_lower:
+                            offset_t = y_lower
+
+                tongue_surface.set_vertex(
+                    rib_idx,
+                    point_idx,
+                    Point3D(
+                        tongue_ribs[rib_idx].point.x + tongue_ribs[rib_idx].normal.x * offset_t,
+                        tongue_ribs[rib_idx].point.y + tongue_ribs[rib_idx].normal.y * offset_t,
+                        z_value,
+                    ),
+                )
+
 
     center_point_index = tongue_surface.num_points // 2
     if vt.anatomy.tongue_tonsil_length_cm < epsilon:
@@ -1588,7 +1643,13 @@ def _line_strip_intersections(origin: Point2D, direction: Point2D, outline: "Lin
     return t_values
 
 
-def calc_surfaces(vt: "VocalTract") -> None:
+def calc_surfaces(vt: "VocalTract", *, midsagittal_only: bool = False) -> None:
+    # Collision queries run while surfaces are being rebuilt, before the final
+    # invalidation below. Never let them use the preceding frame's tile bounds.
+    for surface in vt.surfaces_list:
+        if surface is not None:
+            surface._dvts_intersections_prepared = False
+            surface._numpy_vertex_cache = None
     _rebuild_cover_geometry_cpp(vt)
     _copy_surface(vt.surfaces_list[params.SurfaceIndex.UVULA], vt.surfaces_list[params.SurfaceIndex.UVULA_ORIGINAL])
     _copy_surface(vt.surfaces_list[params.SurfaceIndex.EPIGLOTTIS], vt.surfaces_list[params.SurfaceIndex.EPIGLOTTIS_ORIGINAL])
@@ -1650,7 +1711,10 @@ def calc_surfaces(vt: "VocalTract") -> None:
     vt.upper_outline.set_points(upper_outline_points)
     vt.lower_outline.set_points(lower_outline_points)
 
-    _build_tongue_geometry(vt)
+    # The tongue collision profile includes LEFT_COVER. Build this boundary
+    # from current covers before querying it, not after the tongue mesh.
+    _build_cover_side_surfaces(vt)
+    _build_tongue_geometry(vt, midsagittal_only=midsagittal_only)
 
     tongue_surface = vt.surfaces_list[params.SurfaceIndex.TONGUE]
     epiglottis = vt.surfaces_list[params.SurfaceIndex.EPIGLOTTIS]
@@ -1721,11 +1785,12 @@ def calc_surfaces(vt: "VocalTract") -> None:
             original = uvula_original.get_vertex(rib_idx, point_idx)
             uvula.set_vertex(rib_idx, point_idx, original + uvula_anchor)
 
-    tongue_outline_points: List[Point2D] = []
-    for rib_idx in range(params.NUM_TONGUE_RIBS):
-        vertex = tongue_surface.get_vertex(rib_idx, tongue_mid_point)
-        tongue_outline_points.append(Point2D(vertex.x, vertex.y))
-    vt.tongue_outline.set_points(tongue_outline_points)
+    if not midsagittal_only:
+        tongue_outline_points: List[Point2D] = []
+        for rib_idx in range(params.NUM_TONGUE_RIBS):
+            vertex = tongue_surface.get_vertex(rib_idx, tongue_mid_point)
+            tongue_outline_points.append(Point2D(vertex.x, vertex.y))
+        vt.tongue_outline.set_points(tongue_outline_points)
 
     epiglottis_outline_points: List[Point2D] = []
     for rib_idx in range(params.NUM_EPIGLOTTIS_RIBS):
@@ -1768,7 +1833,6 @@ def calc_surfaces(vt: "VocalTract") -> None:
         vt.surfaces_list[params.SurfaceIndex.EPIGLOTTIS_TWOSIDE],
         vt.surfaces_list[params.SurfaceIndex.EPIGLOTTIS],
     )
-    _build_cover_side_surfaces(vt)
 
     # 与 C++ `intersectionsPrepared[] = false` 保持一致：
     # 每次几何更新后都需要重新准备切割加速结构，不能复用旧几何缓存。
@@ -2259,17 +2323,8 @@ def _interpolate_invalid_samples(profile: List[float], invalid_value: float) -> 
 
 
 
-def get_cross_profiles(
-    vt: "VocalTract",
-    point: Point2D,
-    normal: Point2D,
-    consider_tongue: bool = True,
-) -> Tuple[List[float], List[float], Articulator]:
-    min_squared_normal_length = 1e-7
-    invalid = params.INVALID_PROFILE_SAMPLE
-    sample_count = params.NUM_PROFILE_SAMPLES
-    half_sample_count = params.NUM_PROFILE_SAMPLES // 2
-
+def _get_cross_profile_cuts_many(vt, points, normals, consider_tongue=True):
+    """Compute all tongue collision cuts against each surface in one batch."""
     profile_surface_indices = [
         params.SurfaceIndex.UPPER_COVER,
         params.SurfaceIndex.UPPER_TEETH,
@@ -2283,37 +2338,66 @@ def get_cross_profiles(
         params.SurfaceIndex.RADIATION,
     ]
 
+    numeric = collision_kernels.AVAILABLE and not consider_tongue
+    packed_cuts, packed_planes = [], []
+    cuts_by_plane = [[] for _ in points]
+    max_list_entries = 2048
+    for local_idx, global_idx in enumerate(profile_surface_indices):
+        if (not consider_tongue) and global_idx in (params.SurfaceIndex.UVULA, params.SurfaceIndex.EPIGLOTTIS):
+            continue
+        surface = vt.surfaces_list[int(global_idx)]
+        if surface is None:
+            continue
+        if numeric:
+            plane_cuts,plane_ids=surface.get_collision_cuts_numeric(points,normals,packed=True)
+            mask=(plane_cuts[:,1]>params.MIN_PROFILE_VALUE)&(plane_cuts[:,1]<params.MAX_PROFILE_VALUE)&(plane_cuts[:,3]>params.MIN_PROFILE_VALUE)&(plane_cuts[:,3]<params.MAX_PROFILE_VALUE)
+            selected=plane_cuts[mask]
+            packed_cuts.append(np.column_stack((selected,np.full(len(selected),int(global_idx)))))
+            packed_planes.append(plane_ids[mask])
+            continue
+        if not getattr(surface, "_dvts_intersections_prepared", False):
+            surface.prepare_intersections()
+            setattr(surface, "_dvts_intersections_prepared", True)
+        triangle_lists = []
+        for point, normal in zip(points, normals):
+            surface.prepare_intersection(point, normal)
+            triangle_lists.append(surface.get_triangle_list(max_entries=max_list_entries))
+        for cuts, plane_cuts in zip(cuts_by_plane, surface.get_triangle_intersections_many(points, normals, triangle_lists)):
+            for p0, p1, n in plane_cuts:
+                if not (params.MIN_PROFILE_VALUE < p0.y < params.MAX_PROFILE_VALUE):
+                    continue
+                if not (params.MIN_PROFILE_VALUE < p1.y < params.MAX_PROFILE_VALUE):
+                    continue
+                cuts.append((p0, p1, n, int(global_idx), local_idx))
+    if numeric:
+        cuts=np.concatenate(packed_cuts,axis=0)
+        ids=np.concatenate(packed_planes)
+        return [cuts[ids==i] for i in range(len(points))]
+    return cuts_by_plane
+
+
+def get_cross_profiles(
+    vt: "VocalTract",
+    point: Point2D,
+    normal: Point2D,
+    consider_tongue: bool = True,
+    *, _cuts=None,
+) -> Tuple[List[float], List[float], Articulator]:
+    if not consider_tongue and collision_kernels.AVAILABLE:
+        cuts = _cuts if _cuts is not None else _get_cross_profile_cuts_many(vt,[point],[normal],False)[0]
+        upper,lower,articulator = collision_kernels.collision_profile(cuts,float(normal.x),float(normal.y))
+        return upper.tolist(),lower.tolist(),Articulator(articulator)
+    min_squared_normal_length = 1e-7
+    invalid = params.INVALID_PROFILE_SAMPLE
+    sample_count = params.NUM_PROFILE_SAMPLES
+    half_sample_count = params.NUM_PROFILE_SAMPLES // 2
+
     upper_profile = [params.EXTREME_PROFILE_VALUE] * sample_count
     lower_profile = [-params.EXTREME_PROFILE_VALUE] * sample_count
     upper_profile_surface = [-1] * sample_count
     lower_profile_surface = [-1] * sample_count
-
-    cuts: List[Tuple[Point2D, Point2D, Point2D, int, int]] = []
     max_list_entries = 2048
-
-    for local_idx, global_idx in enumerate(profile_surface_indices):
-        if (not consider_tongue) and global_idx in (params.SurfaceIndex.UVULA, params.SurfaceIndex.EPIGLOTTIS):
-            continue
-
-        surface = vt.surfaces_list[int(global_idx)]
-        if surface is None:
-            continue
-
-        if not getattr(surface, "_dvts_intersections_prepared", False):
-            surface.prepare_intersections()
-            setattr(surface, "_dvts_intersections_prepared", True)
-        surface.prepare_intersection(point, normal)
-        triangle_indices = surface.get_triangle_list(max_entries=max_list_entries)
-
-        for triangle_idx in triangle_indices:
-            has_intersection, p0, p1, n = surface.get_triangle_intersection(triangle_idx, point, normal)
-            if not has_intersection:
-                continue
-            if not (params.MIN_PROFILE_VALUE < p0.y < params.MAX_PROFILE_VALUE):
-                continue
-            if not (params.MIN_PROFILE_VALUE < p1.y < params.MAX_PROFILE_VALUE):
-                continue
-            cuts.append((p0, p1, n, int(global_idx), local_idx))
+    cuts = _cuts if _cuts is not None else _get_cross_profile_cuts_many(vt, [point], [normal], consider_tongue)[0]
 
     upper_teeth_min_y = params.EXTREME_PROFILE_VALUE
     lower_teeth_max_y = -params.EXTREME_PROFILE_VALUE

@@ -13,6 +13,7 @@
 """
 
 import math
+import numpy as np
 import xml.etree.ElementTree as ET
 from typing import List, Optional, Dict, Tuple
 
@@ -224,6 +225,7 @@ class Surface:
     def set_vertex(self, rib: int, point: int, p: Point3D):
         if 0 <= rib < self.num_ribs and 0 <= point < self.num_points:
             self.vertices[rib][point] = Point3D(p.x, p.y, p.z)
+            self._numpy_vertex_cache = None
             
     def get_vertex(self, rib: int, point: int) -> Point3D:
         if 0 <= rib < self.num_ribs and 0 <= point < self.num_points:
@@ -583,6 +585,151 @@ class Surface:
     def get_triangle_intersection_vtl(self, index: int, plane_p: Point2D, plane_v: Point2D) -> Tuple[bool, Point2D, Point2D, Point2D]:
         """Legacy compatibility shim for older VTL-flavored call sites."""
         return self.get_triangle_intersection(index, plane_p, plane_v)
+
+    def get_triangle_intersections_vectorized(
+        self,
+        plane_p: Point2D,
+        plane_v: Point2D,
+        triangle_indices: List[int],
+    ) -> List[Tuple[Point2D, Point2D, Point2D]]:
+        """Return exact prepared plane cuts using batched numeric kernels.
+
+        This is algebraically identical to ``_get_edge_intersection`` and
+        ``_get_triangle_intersection_prepared`` but evaluates all candidate
+        triangle edges in NumPy.  The original scalar method remains the
+        reference implementation and is used by non-batch callers.
+        """
+
+        return self.get_triangle_intersections_many([plane_p], [plane_v], [triangle_indices])[0]
+
+    def get_triangle_intersections_many(self, plane_points, plane_vectors, triangle_lists):
+        """Batch independent plane cuts, preserving candidate and plane order.
+
+        The same edge equations and tolerance are evaluated once per surface.
+        This avoids hundreds of small NumPy calls in full tongue collisions.
+        """
+        cuts_by_plane = [[] for _ in plane_points]
+        valid_planes = [i for i, (v, indices) in enumerate(zip(plane_vectors, triangle_lists))
+                        if indices and math.hypot(float(v.x), float(v.y)) >= 1.0e-12]
+        if not valid_planes:
+            return cuts_by_plane
+        plane_ids = np.repeat(valid_planes, [len(triangle_lists[i]) for i in valid_planes])
+        triangle_indices = [t for i in valid_planes for t in triangle_lists[i]]
+        vectors = np.asarray([(v.x, v.y) for v in plane_vectors], dtype=np.float64)
+        # Match scalar normalization bit-for-bit: profile binning is sensitive
+        # to a one-ulp change at a sample boundary.
+        lengths = np.asarray([math.hypot(float(v.x), float(v.y)) for v in plane_vectors])
+        vectors = vectors[plane_ids] / lengths[plane_ids, None]
+        vx, vy = vectors[:, 0, None], vectors[:, 1, None]
+        points = np.asarray([(p.x, p.y) for p in plane_points], dtype=np.float64)[plane_ids]
+        px, py = points[:, 0, None], points[:, 1, None]
+
+        vertex_cache = getattr(self, "_numpy_vertex_cache", None)
+        if vertex_cache is None:
+            vertex_cache = np.asarray(
+                [
+                    (float(vertex.x), float(vertex.y), float(vertex.z))
+                    for rib in self.vertices
+                    for vertex in rib
+                ],
+                dtype=np.float64,
+            )
+            self._numpy_vertex_cache = vertex_cache
+        triangle_vertex_indices = np.asarray(
+            [self._triangle_vertices[index] for index in triangle_indices],
+            dtype=np.intp,
+        )
+        triangles = vertex_cache[triangle_vertex_indices]
+        edge_starts = triangles[:, (0, 1, 2), :]
+        edge_ends = triangles[:, (1, 2, 0), :]
+        edge_delta = edge_ends - edge_starts
+
+        epsilon = 1.0e-6
+        signed_start = (edge_starts[:, :, 0] - px) * vy - (edge_starts[:, :, 1] - py) * vx
+        signed_end = (edge_ends[:, :, 0] - px) * vy - (edge_ends[:, :, 1] - py) * vx
+        side_start = np.where(signed_start < -epsilon, -1, np.where(signed_start > epsilon, 1, 0))
+        side_end = np.where(signed_end < -epsilon, -1, np.where(signed_end > epsilon, 1, 0))
+        denominator = -edge_delta[:, :, 0] * vy + edge_delta[:, :, 1] * vx
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r_x = edge_starts[:, :, 0] - px
+            r_y = edge_starts[:, :, 1] - py
+            r_z = edge_starts[:, :, 2]
+            edge_t = (-vx * r_y + vy * r_x) / denominator
+            cut_x = (
+                vx * (edge_delta[:, :, 1] * r_z - edge_delta[:, :, 2] * r_y)
+                + vy * (edge_delta[:, :, 2] * r_x - edge_delta[:, :, 0] * r_z)
+            ) / denominator
+            cut_y = (-edge_delta[:, :, 0] * r_y + edge_delta[:, :, 1] * r_x) / denominator
+        hit = (
+            ((side_start >= 0) & (side_end <= 0) | (side_start <= 0) & (side_end >= 0))
+            & (denominator != 0.0)
+            & (edge_t >= -epsilon)
+            & (edge_t < 1.0 + epsilon)
+            & np.isfinite(cut_x)
+            & np.isfinite(cut_y)
+        )
+
+        edge1 = triangles[:, 1, :] - triangles[:, 0, :]
+        edge2 = triangles[:, 2, :] - triangles[:, 0, :]
+        normals = np.cross(edge1, edge2)
+        normal_2d_x = normals[:, 2]
+        normal_2d_y = normals[:, 0] * vx[:, 0] + normals[:, 1] * vy[:, 0]
+
+        hit_rows = hit.tolist()
+        # Most tile candidates miss this plane. Filter them in one operation.
+        for row in np.flatnonzero(np.count_nonzero(hit, axis=1) >= 2):
+            valid_edges = [edge for edge, found in enumerate(hit_rows[row]) if found]
+            points = [Point2D(float(cut_x[row, edge]), float(cut_y[row, edge])) for edge in valid_edges]
+            if len(points) > 2:
+                pairs = ((0, 1), (1, 2), (2, 0))
+                left, right = max(
+                    pairs,
+                    key=lambda pair: (points[pair[0]] - points[pair[1]]).magnitude(),
+                )
+                p0, p1 = points[left], points[right]
+            else:
+                p0, p1 = points[0], points[1]
+            cuts_by_plane[plane_ids[row]].append(
+                (
+                    p0,
+                    p1,
+                    Point2D(float(normal_2d_x[row]), float(normal_2d_y[row])),
+                )
+            )
+        return cuts_by_plane
+
+    def get_collision_cuts_numeric(self,points,vectors,packed=False):
+        from .collision_kernels import collision_tiles,triangle_candidates
+        vertices=np.asarray([(v.x,v.y,v.z) for rib in self.vertices for v in rib],dtype=np.float64)
+        self._numpy_vertex_cache=vertices
+        triangles=np.asarray(self._triangle_vertices,dtype=np.int64)
+        tiles,counts,left,bottom,width,height=collision_tiles(vertices,triangles,self.STANDARD_TILE_WIDTH,self.STANDARD_TILE_HEIGHT,self.MAX_TILES_X,self.MAX_TILES_Y)
+        lists=[]
+        for point,vector in zip(points,vectors):
+            # Tile traversal uses Point2D.normalize (sqrt), whereas the edge
+            # kernel historically normalizes with hypot. Preserve both.
+            length=math.sqrt(vector.x*vector.x+vector.y*vector.y)
+            vx,vy=(vector.x,vector.y) if length>=1e-12 else (0.,1.)
+            if length>1e-9:vx,vy=vx/length,vy/length
+            lists.append(triangle_candidates(point.x,point.y,vx,vy,tiles,counts,left,bottom,width,height,len(triangles),2048))
+        return self.get_triangle_cuts_numeric(points,vectors,lists,packed=packed)
+
+    def get_triangle_cuts_numeric(self, points, vectors, triangle_lists, packed=False):
+        """Packed cuts for the full collision kernel, in original plane order."""
+        from .collision_kernels import cut_triangles
+        vertices = getattr(self, '_numpy_vertex_cache', None)
+        if vertices is None:
+            vertices = np.asarray([(v.x,v.y,v.z) for rib in self.vertices for v in rib], dtype=np.float64)
+            self._numpy_vertex_cache = vertices
+        lengths = [math.hypot(float(v.x),float(v.y)) for v in vectors]
+        normalized = np.asarray([(v.x/l if l>=1e-12 else 0.,v.y/l if l>=1e-12 else 0.) for v,l in zip(vectors,lengths)],dtype=np.float64)
+        lists = [indices if lengths[i]>=1e-12 else [] for i,indices in enumerate(triangle_lists)]
+        ids = np.repeat(np.arange(len(points)),[len(indices) for indices in lists])
+        indices = np.asarray([t for indices in lists for t in indices],dtype=np.int64)
+        cuts,valid = cut_triangles(vertices,np.asarray(self._triangle_vertices,dtype=np.int64),indices,ids,
+                                  np.asarray([(p.x,p.y) for p in points],dtype=np.float64),normalized)
+        if packed:return cuts[valid],ids[valid]
+        return [cuts[(ids==i)&valid] for i in range(len(points))]
 
     def swap_triangle_orientation(self):
         if not hasattr(self, "_triangle_vertices"):

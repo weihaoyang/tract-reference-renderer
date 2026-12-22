@@ -27,7 +27,11 @@ def _error_response(request_id: str, error: str) -> Dict[str, Any]:
 
 
 def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
-    request_type = payload.get("type") or payload.get("request_type")
+    if not isinstance(payload, dict):
+        return _error_response("", "payload must be a JSON object")
+    request_type = payload.get("type", payload.get("request_type"))
+    if request_type is not None and not isinstance(request_type, str):
+        return _error_response("", "request type must be a string")
     if request_type == "health":
         request_id = payload.get("request_id", "")
         health_payload = build_health_payload()
@@ -36,6 +40,8 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
     request_id = payload.get("request_id")
     if not isinstance(request_id, str) or request_id == "":
         return _error_response("", "request_id must be a non-empty string")
+    if request_type not in {None, "render", "render_svg", "render_tract", "geometry_2d", "list_controls", "drag_solve", "multi_drag_solve", "geometry_3d"}:
+        return _error_response(request_id, f"unsupported request type: {request_type}")
     if request_type == "list_controls":
         return {
             "request_id": request_id,
@@ -56,6 +62,8 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
                 parameter_schema=str(payload.get("parameter_schema", "") or ""),
                 width_px=int(payload.get("width_px", DEFAULT_WIDTH_PX)),
                 height_px=int(payload.get("height_px", DEFAULT_HEIGHT_PX)),
+                tongue_root_mode=payload.get("tongue_root_mode", "explicit"),
+                lateral_view=payload.get("lateral_view", True),
             )
         except Exception as exc:
             return _error_response(request_id, str(exc))
@@ -74,6 +82,8 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
                 parameter_schema=str(payload.get("parameter_schema", "") or ""),
                 width_px=int(payload.get("width_px", DEFAULT_WIDTH_PX)),
                 height_px=int(payload.get("height_px", DEFAULT_HEIGHT_PX)),
+                tongue_root_mode=payload.get("tongue_root_mode", "explicit"),
+                lateral_view=payload.get("lateral_view", True),
             )
         except Exception as exc:
             return _error_response(request_id, str(exc))
@@ -86,9 +96,22 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
         }
     if request_type == "geometry_3d":
         try:
+            raw_round = payload.get("round_decimals")
+            if raw_round is not None and (isinstance(raw_round, bool) or not isinstance(raw_round, int)):
+                raise ValueError("round_decimals must be an integer or null")
+            active_only = payload.get("active_only", False)
+            if not isinstance(active_only, bool):
+                raise ValueError("active_only must be a boolean")
+            omit_indices = payload.get("omit_indices", False)
+            if not isinstance(omit_indices, bool):
+                raise ValueError("omit_indices must be a boolean")
             result = build_tract_mesh3d_payload(
                 payload.get("current_tract_params", payload.get("tract_params", [])),
                 parameter_schema=str(payload.get("parameter_schema", "") or ""),
+                tongue_root_mode=payload.get("tongue_root_mode", "explicit"),
+                active_only=active_only,
+                omit_indices=omit_indices,
+                round_decimals=raw_round,
             )
         except Exception as exc:
             return _error_response(request_id, str(exc))
@@ -115,6 +138,9 @@ def _handle_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
             parameter_schema=str(payload.get("parameter_schema", "") or ""),
             geometry_mode=geometry_mode,
             camera_mode=str(payload.get("camera_mode", "") or ""),
+            tongue_root_mode=payload.get("tongue_root_mode", "explicit"),
+            lateral_view=payload.get("lateral_view", True),
+            show_debug_annotations=bool(payload.get("show_debug_annotations", False)),
         )
     except KeyError as exc:
         return _error_response(request_id, f"missing required field: {exc.args[0]}")
@@ -145,11 +171,11 @@ async def _ws_handler(websocket) -> None:
                 response = _error_response("", "payload must be a JSON object")
         except json.JSONDecodeError as exc:
             response = _error_response(request_id, f"invalid JSON: {exc.msg}")
-        await websocket.send(json.dumps(response, ensure_ascii=False))
+        await websocket.send(json.dumps(response, ensure_ascii=False, separators=(",", ":")))
 
 
 async def run_server(host: str = HOST, port: int = PORT) -> None:
-    async with serve(_ws_handler, host, port):
+    async with serve(_ws_handler, host, port, compression="deflate"):
         await asyncio.Future()
 
 

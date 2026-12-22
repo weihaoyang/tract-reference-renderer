@@ -296,3 +296,24 @@ def test_default_svg_keeps_primary_airway_contours_clear() -> None:
     assert "stroke-width='2.6'" in lower_element
     assert "tract-midsagittal-context" not in result.svg
     assert "data-role='secondary-articulator-guide'" not in result.svg
+
+
+def test_lateral_view_hides_debug_annotations_by_default() -> None:
+    clean = render_tract_svg(
+        [0.5] * 19,
+        parameter_schema="owned_product_normalized_19d",
+        lateral_view=True,
+        show_debug_annotations=False,
+    )
+    assert "TRX / TRY：显式输入" not in clean.svg
+    assert "TS1 " not in clean.svg
+    assert "解剖参考图例" in clean.svg
+
+    debug = render_tract_svg(
+        [0.5] * 19,
+        parameter_schema="owned_product_normalized_19d",
+        lateral_view=True,
+        show_debug_annotations=True,
+    )
+    assert "TRX / TRY：显式输入" in debug.svg
+    assert "TS1 " in debug.svg

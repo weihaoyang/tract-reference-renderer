@@ -9,9 +9,13 @@ description = "Standalone local reference renderer service for tract SVG renderi
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    "numpy>=1.24",
     "pydantic>=2,<3",
     "websockets>=12,<16",
 ]
+
+[project.optional-dependencies]
+performance = ["numba>=0.61"]
 
 [project.scripts]
 tract-reference-renderer = "tract_reference_renderer.server:main"

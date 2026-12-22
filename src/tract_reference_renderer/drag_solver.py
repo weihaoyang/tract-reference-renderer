@@ -81,6 +81,8 @@ def solve_drag(
     parameter_schema: str | None = None,
     width_px: int = DEFAULT_WIDTH_PX,
     height_px: int = DEFAULT_HEIGHT_PX,
+    tongue_root_mode: str = "automatic",
+    lateral_view: bool = False,
 ) -> Dict[str, Any]:
     vector = _coerce_param_vector(tract_params)
     spec = CONTROL_BY_ID.get(control_id)
@@ -143,6 +145,9 @@ def solve_drag(
         width_px=width_px,
         height_px=height_px,
         parameter_schema=resolved_schema,
+        geometry_mode="2d" if lateral_view else "full",
+        tongue_root_mode=tongue_root_mode,
+        lateral_view=lateral_view,
     )
     diagnostics = asdict(render_result.diagnostics)
     diagnostics.update(
@@ -197,6 +202,8 @@ def solve_multi_drag(
     parameter_schema: str | None = None,
     width_px: int = DEFAULT_WIDTH_PX,
     height_px: int = DEFAULT_HEIGHT_PX,
+    tongue_root_mode: str = "automatic",
+    lateral_view: bool = False,
 ) -> Dict[str, Any]:
     vector = _coerce_param_vector(tract_params)
     results: List[Dict[str, Any]] = []
@@ -210,6 +217,8 @@ def solve_multi_drag(
             parameter_schema=parameter_schema,
             width_px=width_px,
             height_px=height_px,
+            tongue_root_mode=tongue_root_mode,
+            lateral_view=lateral_view,
         )
         results.append(result)
         if result.get("blocked"):
@@ -231,6 +240,9 @@ def solve_multi_drag(
         width_px=width_px,
         height_px=height_px,
         parameter_schema=parameter_schema,
+        geometry_mode="2d" if lateral_view else "full",
+        tongue_root_mode=tongue_root_mode,
+        lateral_view=lateral_view,
     )
     return {
         "schema_version": "tract-reference-renderer.multi_drag_solve.v1",
@@ -246,6 +258,7 @@ def solve_multi_drag(
         "width_px": render_result.width_px,
         "height_px": render_result.height_px,
         "diagnostics": {
+            **asdict(render_result.diagnostics),
             "solver": "helper_axis_control_parameter_projection",
             "control_count": len(results),
         },

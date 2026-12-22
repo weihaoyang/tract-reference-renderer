@@ -3,11 +3,15 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from html import escape
+import math
+from numbers import Real
+import threading
 from typing import Any, Dict, List, Optional, Sequence
 
+from .vocal_tract import collision_kernels
 from .vocal_tract.dynamic_geometry import calc_surfaces
 from .vocal_tract.geometry import VocalTract
-from .vocal_tract.params import ParamIndex
+from .vocal_tract.params import ParamIndex, SurfaceIndex
 
 DEFAULT_WIDTH_PX = 640
 DEFAULT_HEIGHT_PX = 640
@@ -28,6 +32,12 @@ class RenderDiagnostics:
     lower_outline_points: int
     tongue_outline_points: int
     epiglottis_outline_points: int
+    requested_params: List[float]
+    limited_params: List[float]
+    automatic_tongue_root: bool
+    geometry_mode: str
+    lateral_view: bool
+    collision_backend: str
 
 
 @dataclass
@@ -48,13 +58,19 @@ class AirwayDisplayPaths:
 
 
 def _coerce_param_vector(values: Sequence[float]) -> List[float]:
+    if isinstance(values, (str, bytes, dict)) or values is None:
+        raise ValueError("tract params must be a numeric vector")
     try:
+        if any(isinstance(value, bool) or not isinstance(value, Real) for value in values):
+            raise ValueError("tract params must contain real numbers, not strings or booleans")
         vector = [float(value) for value in values]
     except (TypeError, ValueError) as exc:
         raise ValueError("tract params must be numeric") from exc
     expected = int(ParamIndex.NUM_PARAMS)
     if len(vector) != expected:
         raise ValueError(f"tract params must have length {expected}")
+    if not all(math.isfinite(value) for value in vector):
+        raise ValueError("tract params must be finite")
     return vector
 
 
@@ -338,7 +354,12 @@ def _apply_params(
     vector: Sequence[float],
     parameter_schema: str | None = None,
     geometry_mode: str = "full",
+    tongue_root_mode: str = "automatic",
 ) -> tuple[str, List[float]]:
+    if tongue_root_mode not in {"automatic", "explicit"}:
+        raise ValueError("tongue_root_mode must be automatic or explicit")
+    # The cache is shared across calls: set both modes explicitly every time.
+    vocal_tract.anatomy.automatic_tongue_root_calc = tongue_root_mode == "automatic"
     resolved_vector, parameter_space = _resolve_parameter_space(vocal_tract, vector, parameter_schema)
     for index, value in enumerate(vector):
         param = vocal_tract.params[index]
@@ -346,8 +367,20 @@ def _apply_params(
         param.value = bounded
         param.limited_value = bounded
     normalized_mode = str(geometry_mode or "full").strip().lower()
-    if normalized_mode == "2d":
-        calc_surfaces(vocal_tract)
+    if normalized_mode in {"2d", "midsagittal", "midsagittal_native"}:
+        # Keep the product path on the full VTL geometry calculation.  The
+        # batched intersection kernel accelerates the same cross-profile and
+        # collision constraints; it does not substitute a 2-D approximation.
+        #
+        # ``midsagittal`` is the native VTL rib-centre contour.  It preserves
+        # the parameter limitation and VTL tongue construction, but does not
+        # spend time building the lateral 3-D tongue mesh that the 2-D SVG
+        # never consumes.  ``2d`` remains the collision-corrected full
+        # geometry reference mode.
+        calc_surfaces(
+            vocal_tract,
+            midsagittal_only=normalized_mode in {"midsagittal", "midsagittal_native"},
+        )
         vocal_tract.center_line = []
         vocal_tract.center_line_points = []
         vocal_tract.center_line_normals = []
@@ -365,6 +398,7 @@ def neutral_param_vector() -> List[float]:
 
 
 _CACHED_2D_VOCAL_TRACT: VocalTract | None = None
+_RENDER_LOCK = threading.RLock()
 
 
 def _get_cached_2d_vocal_tract() -> VocalTract:
@@ -374,7 +408,75 @@ def _get_cached_2d_vocal_tract() -> VocalTract:
     return _CACHED_2D_VOCAL_TRACT
 
 
-def render_tract_svg(
+def _append_lateral_view(
+    svg: str,
+    vt: VocalTract,
+    width: int,
+    height: int,
+    requested: Sequence[float],
+    show_debug_annotations: bool = False,
+) -> str:
+    """Project three actual, collision-limited tongue mesh ribs into YZ.
+
+    A shared, equal-axis centimetre scale fits all three complete sections.
+    Paths are extracted from the same parameter application as the sagittal
+    contour, rather than synthesised from the displayed TS numbers.
+    """
+    surface = vt.surfaces_list[SurfaceIndex.TONGUE]
+    if surface is None or surface.num_points != 11 or surface.num_ribs < 25:
+        raise ValueError("lateral view requires the complete tongue surface")
+    panel = 176
+    svg = svg.replace(f"width='{width}'", f"width='{width + panel}'", 1)
+    svg = svg.replace(f"viewBox='0 0 {width} {height}'", f"viewBox='0 0 {width + panel} {height}'", 1)
+    sections=[]
+    for index,label in ((8,'后段'),(16,'中段'),(24,'前段')):
+        center=surface.get_vertex(index,5)
+        points=[(surface.get_vertex(index,j).z, surface.get_vertex(index,j).y-center.y) for j in range(surface.num_points)]
+        if not all(math.isfinite(v) for p in points for v in p):raise ValueError("nonfinite lateral tongue geometry")
+        sections.append((index,label,points))
+    all_points=[p for _,_,points in sections for p in points]
+    lo_y=min(p[1] for p in all_points);hi_y=max(p[1] for p in all_points)
+    lo_z=min(p[0] for p in all_points);hi_z=max(p[0] for p in all_points)
+    step = (height - 158) / 3
+    scale=min(32,128/max(hi_z-lo_z,.01),(step-26)/max(hi_y-lo_y,.01))
+    center_x=88-(lo_z+hi_z)*.5*scale
+    parts = [f"<g data-role='tongue-lateral-view' transform='translate({width},0)'>",
+             f"<rect width='{panel}' height='{height}' fill='#F4F8FA'/>",
+             "<line x1='0' y1='0' x2='0' y2='" + str(height) + "' stroke='#DCE6EC' stroke-width='1'/>",
+             "<g font-family='sans-serif' fill='#16354A'>",
+             "<text x='12' y='24' font-size='13' font-weight='600'>舌侧截面 · YZ投影</text>",
+             f"<text x='12' y='40' font-size='10' fill='#4B6577'>同帧网格 · {scale:.1f} px/cm</text>"]
+    for row, (index, label, points) in enumerate(sections):
+        top=54+row*step
+        baseline=top+22+hi_y*scale
+        path = ' '.join(f"{'M' if j == 0 else 'L'} {center_x + p[0] * scale:.3f} {baseline - p[1] * scale:.3f}" for j, p in enumerate(points))
+        parts.extend([f"<text x='12' y='{top+12:.2f}' font-size='11' fill='#334155'>{label}</text>",
+                      f"<path d='M 24 {baseline:.2f} H 152' stroke='#C4D7E1' stroke-dasharray='3 2' fill='none'/>",
+                      f"<path class='tongue-lateral-section' data-rib='{index}' d='{path}' stroke='#C2415C' stroke-width='2.2' stroke-linecap='round' fill='none'/>"])
+    if show_debug_annotations:
+        parts.extend([f"<text x='12' y='{height-84}' font-size='10'>TRX / TRY：显式输入 → 几何约束</text>"])
+        for row, index in enumerate((14,15)):
+            p = vt.params[index]
+            parts.append(f"<text x='12' y='{height-65+row*17}' font-size='11'>{p.abbr}: {requested[index]:.3g} → {p.limited_value:.3g}</text>")
+        parts.extend([f"<text x='12' y='{height-25}' font-size='11'>TS1 {requested[16]:.3g} · TS2 {requested[17]:.3g}</text>",
+                      f"<text x='12' y='{height-9}' font-size='9'>横向 Z · 纵向相对中心 Y · 等比例</text>", "</g></g>"])
+    else:
+        parts.extend([
+            f"<line x1='12' y1='{height-96}' x2='{panel-12}' y2='{height-96}' stroke='#DCE6EC' stroke-width='1'/>",
+            f"<text x='12' y='{height-79}' font-size='10' font-weight='600' fill='#334155'>解剖参考图例</text>",
+            f"<line x1='12' y1='{height-62}' x2='28' y2='{height-62}' stroke='#0F5E9C' stroke-width='2.5' stroke-linecap='round'/>",
+            f"<text x='35' y='{height-59}' font-size='10' fill='#475569'>上腭 / 咽壁</text>",
+            f"<line x1='12' y1='{height-44}' x2='28' y2='{height-44}' stroke='#0F766E' stroke-width='2.5' stroke-linecap='round'/>",
+            f"<text x='35' y='{height-41}' font-size='10' fill='#475569'>下颌 / 口底</text>",
+            f"<line x1='12' y1='{height-26}' x2='28' y2='{height-26}' stroke='#C2415C' stroke-width='2.2' stroke-linecap='round'/>",
+            f"<text x='35' y='{height-23}' font-size='10' fill='#475569'>舌背轮廓</text>",
+            f"<text x='12' y='{height-8}' font-size='9' fill='#64748B'>横向 Z · 纵向相对中心 Y · 等比例</text>",
+            "</g></g>",
+        ])
+    return svg.replace('</svg>', ''.join(parts) + '</svg>')
+
+
+def _render_tract_svg(
     tract_params: Sequence[float],
     *,
     width_px: int = DEFAULT_WIDTH_PX,
@@ -383,11 +485,28 @@ def render_tract_svg(
     parameter_schema: str | None = None,
     geometry_mode: str = "full",
     camera_mode: str | None = None,
+    tongue_root_mode: str = "automatic",
+    lateral_view: bool = False,
+    show_debug_annotations: bool = False,
 ) -> RenderResult:
     vector = _coerce_param_vector(tract_params)
+    if any(isinstance(v, bool) or not isinstance(v, int) or not 64 <= v <= 4096 for v in (width_px, height_px)):
+        raise ValueError("render dimensions must be integers between 64 and 4096")
     normalized_mode = str(geometry_mode or "full").strip().lower()
-    vocal_tract = _get_cached_2d_vocal_tract() if normalized_mode == "2d" else VocalTract()
-    parameter_space, resolved_vector = _apply_params(vocal_tract, vector, parameter_schema, geometry_mode=normalized_mode)
+    if not isinstance(lateral_view, bool):
+        raise ValueError("lateral_view must be a boolean")
+    if lateral_view and height_px < 360:
+        raise ValueError("lateral view requires height_px >= 360")
+    if lateral_view and normalized_mode in {"midsagittal", "midsagittal_native"}:
+        normalized_mode = "2d"
+    if normalized_mode not in {"full", "2d", "midsagittal", "midsagittal_native"}:
+        raise ValueError("unsupported geometry_mode")
+    vocal_tract = (
+        _get_cached_2d_vocal_tract()
+        if normalized_mode in {"2d", "midsagittal", "midsagittal_native"}
+        else VocalTract()
+    )
+    parameter_space, resolved_vector = _apply_params(vocal_tract, vector, parameter_schema, geometry_mode=normalized_mode, tongue_root_mode=tongue_root_mode)
     upper_boundary, lower_boundary = _primary_airway_boundaries(vocal_tract)
     normalized_camera_mode = str(camera_mode or "auto").strip().lower()
     if normalized_camera_mode in {"neutral", "neutral_locked", "fixed", "fixed_camera"}:
@@ -398,6 +517,16 @@ def render_tract_svg(
         scale, offset_x, offset_y = _build_view_transform(vocal_tract, width_px, height_px)
         svg = _build_svg_with_transform(vocal_tract, width_px, height_px, scale, offset_x, offset_y)
         camera_label = "auto_fit"
+    if lateral_view:
+        svg = _append_lateral_view(
+            svg,
+            vocal_tract,
+            width_px,
+            height_px,
+            resolved_vector,
+            show_debug_annotations=bool(show_debug_annotations),
+        )
+        width_px += 176
     diagnostics = RenderDiagnostics(
         render_target=render_target,
         camera_mode=camera_label,
@@ -409,11 +538,21 @@ def render_tract_svg(
             if abs(float(value) - float(vocal_tract.params[index].neutral_val)) <= 1.0e-9
         ),
         parameter_space=parameter_space,
-        primary_boundary_source="centerline_profile_boundaries" if normalized_mode != "2d" else "outline_fallback_2d_only",
+        primary_boundary_source=(
+            "centerline_profile_boundaries"
+            if normalized_mode not in {"2d", "midsagittal", "midsagittal_native"}
+            else "outline_fallback_2d_only"
+        ),
         upper_outline_points=len(upper_boundary),
         lower_outline_points=len(lower_boundary),
         tongue_outline_points=len(vocal_tract.tongue_outline.p),
         epiglottis_outline_points=len(vocal_tract.epiglottis_outline.p),
+        requested_params=list(vector),
+        limited_params=[float(p.limited_value) for p in vocal_tract.params],
+        automatic_tongue_root=bool(vocal_tract.anatomy.automatic_tongue_root_calc),
+        geometry_mode=normalized_mode,
+        lateral_view=lateral_view,
+        collision_backend="numba-float64" if collision_kernels.AVAILABLE else "python-float64",
     )
     return RenderResult(
         svg=svg,
@@ -421,6 +560,13 @@ def render_tract_svg(
         height_px=height_px,
         diagnostics=diagnostics,
     )
+
+
+def render_tract_svg(tract_params: Sequence[float], **kwargs) -> RenderResult:
+    # Geometry caches are mutable. Keep parameter application and SVG extraction
+    # atomic for concurrent HTTP/worker callers.
+    with _RENDER_LOCK:
+        return _render_tract_svg(tract_params, **kwargs)
 
 
 def render_svg_pair(
@@ -433,6 +579,9 @@ def render_svg_pair(
     parameter_schema: str | None = None,
     geometry_mode: str = "full",
     camera_mode: str | None = None,
+    tongue_root_mode: str = "automatic",
+    lateral_view: bool = False,
+    show_debug_annotations: bool = False,
 ) -> Dict[str, Any]:
     if render_target not in {"current", "target", "both"}:
         raise ValueError("render_target must be one of: current, target, both")
@@ -447,6 +596,9 @@ def render_svg_pair(
             parameter_schema=parameter_schema,
             geometry_mode=geometry_mode,
             camera_mode=camera_mode,
+            tongue_root_mode=tongue_root_mode,
+            lateral_view=lateral_view,
+            show_debug_annotations=show_debug_annotations,
         )
     if render_target in {"target", "both"}:
         if target_tract_params is None:
@@ -459,6 +611,9 @@ def render_svg_pair(
             parameter_schema=parameter_schema,
             geometry_mode=geometry_mode,
             camera_mode=camera_mode,
+            tongue_root_mode=tongue_root_mode,
+            lateral_view=lateral_view,
+            show_debug_annotations=show_debug_annotations,
         )
     diagnostics: Dict[str, Any] = {"render_target": render_target}
     if current_result is not None:
@@ -468,7 +623,7 @@ def render_svg_pair(
     return {
         "current_svg": current_result.svg if current_result is not None else None,
         "target_svg": target_result.svg if target_result is not None else None,
-        "width_px": width_px,
-        "height_px": height_px,
+        "width_px": (current_result or target_result).width_px,
+        "height_px": (current_result or target_result).height_px,
         "diagnostics": diagnostics,
     }

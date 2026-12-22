@@ -73,6 +73,16 @@ py -3 -m tract_reference_renderer
 
 ## Example Request
 
+The local Helper service now defaults to explicit `TRX`/`TRY` controls and a
+same-frame lateral tongue view. Native geometric limits still apply; inspect
+`diagnostics.current.requested_params` and `limited_params` for the difference.
+The right-hand view projects ribs 8, 16 and 24 of the complete collision-limited
+tongue mesh into YZ, using one shared equal-axis scale for all three sections.
+Its width is added to `width_px`; use the returned SVG viewBox and dimensions.
+To request the previous display explicitly, set `tongue_root_mode` to
+`"automatic"` and `lateral_view` to `false`. The Python rendering API preserves
+its legacy defaults; live product workers explicitly select the new mode.
+
 ```json
 {
   "type": "geometry_2d",
@@ -138,3 +148,12 @@ Legal posture adopted for this repository:
 - The repository's own evidence supports treating the code as GPL-derived helper code, but it does **not** prove that the exact upstream source-version mapping for every copied or transliterated segment has already been fully reconstructed.
 - Until a more complete provenance review is documented, treat this repository as GPL-governed helper code for local research or tooling workflows, not as commercially cleared product-runtime code.
 - The neutral runtime name does not change the underlying provenance or license obligations.
+# Full tongue collision acceleration
+
+Install the performance extra with `pip install -e ".[performance]"` to use the
+cached Numba float64 kernels. The worker reports `collision_backend` as
+`numba-float64` or `python-float64`; `VTL_COLLISION_ACCELERATION=python` selects
+the reference path for differential audits. No fast-math, reduced mesh, omitted
+collision surfaces or interpolated geometry is used. Service owners should
+warm a complete render before accepting live audio. The Python reference path
+remains available when Numba is absent; it does not promise 50 Hz throughput.
